@@ -1,0 +1,498 @@
+// Reproductor de lectura con voces locales.
+//
+// Cómo funciona:
+//  - El texto llega como un plan: unidades (frases) agrupadas en bloques.
+//  - Un bucle va sintetizando bloques por delante de lo que suena y los convierte en WAV.
+//  - Todo suena por UN solo elemento <audio>: así el teléfono lo trata como un reproductor
+//    normal (sigue con la pantalla bloqueada y responde a los botones de los cascos).
+//  - Mientras no hay nada que decir (preparando, esperando o en pausa corta) suena un sonido
+//    casi mudo en bucle, para que el sistema no duerma la página.
+
+import { aWav, recortarSilencio, wavCasiMudo } from './audio.js';
+import { anotar, vigilarParadas } from './informe.js';
+
+const ADELANTE = 80;                    // segundos de sonido que se preparan por delante
+const ATRAS = 50;                       // segundos ya oídos que se conservan para retroceder
+const PAUSA_VIVA_MAXIMA = 10 * 60 * 1000; // la pausa mantiene viva la página 10 minutos como mucho
+
+export class Reproductor {
+  constructor({ audio, alCambiar = () => {}, alTerminar = () => {} }) {
+    this.audio = audio;
+    this.alCambiar = alCambiar;
+    this.alTerminar = alTerminar;
+    this.modo = 'parado';      // parado | esperando | leyendo | pausado | dormido | fin
+    this.clase = 'nada';       // qué hay puesto en el <audio>: nada | silencio | bloque
+    this.fuente = null;
+    this.plan = null;
+    this.bloques = [];
+    this.actual = 0;
+    this.velocidad = 1;
+    this.generacion = 0;   // cambia al empezar o detener una lectura
+    this.tanda = 0;        // cambia cuando lo sintetizado deja de valer (otra lectura u otra velocidad)
+    this.bombeando = false;
+    this.posPendiente = 0;
+    this.posPausa = null;
+    this.temporizadorPausa = null;
+    this.silencio = URL.createObjectURL(wavCasiMudo());
+    this.datos = this.datosNuevos();
+    this.enlazarAudio();
+  }
+
+  datosNuevos() {
+    return {
+      inicio: 0, primerSonido: 0, bloquesOidos: 0,
+      visible: { ms: 0, seg: 0, n: 0 }, oculta: { ms: 0, seg: 0, n: 0 },
+      huecos: 0, huecoMaximo: 0, esperas: 0, esperaTotal: 0,
+      finAnterior: 0, esperaDesde: 0, salto: false,
+    };
+  }
+
+  // ---------- Estado público ----------
+
+  estado() {
+    const b = this.bloques[this.actual];
+    return {
+      modo: this.modo,
+      parte: b ? b.parte : 0,
+      partes: this.plan ? this.plan.partes : 0,
+      bloque: this.actual,
+      bloques: this.bloques.length,
+      velocidad: this.velocidad,
+      etiqueta: this.fuente ? this.fuente.etiqueta : '',
+    };
+  }
+
+  activo() {
+    return this.modo !== 'parado' && this.modo !== 'fin';
+  }
+
+  avisar() {
+    vigilarParadas(this.modo === 'leyendo' || this.modo === 'esperando' || this.modo === 'pausado');
+    this.alCambiar(this.estado());
+  }
+
+  // ---------- Sonido de fondo para mantener viva la página ----------
+
+  // Hay que llamarlo dentro del toque del usuario: desbloquea el <audio> para todo lo demás.
+  mantenerVivo() {
+    const a = this.audio;
+    if (this.clase === 'silencio' && !a.paused) return;
+    this.clase = 'silencio';
+    a.loop = true;
+    a.src = this.silencio;
+    a.defaultPlaybackRate = 1;
+    a.playbackRate = 1;
+    const p = a.play();
+    if (p && p.catch) p.catch((e) => { if (e.name !== 'AbortError') anotar('audio', 'no arranca el sonido de fondo: ' + e.name); });
+  }
+
+  // Suelta el sonido de fondo cuando ya no hay nada que mantener despierto.
+  soltarFondo() {
+    if (this.activo()) return;
+    try { this.audio.pause(); } catch (e) { /* nada */ }
+    this.clase = 'nada';
+  }
+
+  // ---------- Empezar y parar ----------
+
+  // fuente: { etiqueta, ganancia, sintetizar(texto, velocidad) -> { muestras, frecuencia, ms } }
+  empezar({ plan, fuente, desdeBloque = 0 }) {
+    this.liberarBloques();
+    this.generacion++;
+    this.tanda++;
+    this.plan = plan;
+    this.fuente = fuente;
+    this.bloques = plan.bloques.map((b) => ({ parte: b.parte, unidades: b.unidades, estado: 0, url: null, dur: 0, velocidad: 1 }));
+    this.actual = Math.min(desdeBloque, this.bloques.length - 1);
+    this.posPendiente = 0;
+    this.posPausa = null;
+    this.datos = this.datosNuevos();
+    this.datos.inicio = performance.now();
+    this.modo = 'esperando';
+    this.datos.esperaDesde = performance.now();
+    this.mantenerVivo();
+    this.metadatos();
+    this.avisar();
+    this.bombear();
+  }
+
+  detener(motivo = 'detenido') {
+    if (this.modo === 'parado') return;
+    this.generacion++;
+    this.tanda++;
+    clearTimeout(this.temporizadorPausa);
+    if (this.fuente) anotar('voz', `${motivo}. ${this.resumen()}`);
+    this.modo = motivo === 'fin' ? 'fin' : 'parado';
+    this.fuente = null;
+    try { this.audio.pause(); } catch (e) { /* nada */ }
+    this.clase = 'nada';
+    this.liberarBloques();
+    if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = 'none'; } catch (e) { /* nada */ } }
+    this.avisar();
+  }
+
+  liberarBloques() {
+    for (const b of this.bloques) if (b.url) { URL.revokeObjectURL(b.url); b.url = null; }
+    this.bloques = [];
+  }
+
+  // ---------- Síntesis por delante ----------
+
+  siguientePorHacer() {
+    let delante = 0;
+    for (let i = this.actual; i < this.bloques.length; i++) {
+      const b = this.bloques[i];
+      if (b.estado === 0) return delante < ADELANTE ? i : -1;
+      if (i > this.actual) delante += b.dur;
+      if (delante >= ADELANTE) return -1;
+    }
+    return -1;
+  }
+
+  async bombear() {
+    if (this.bombeando) return;
+    this.bombeando = true;
+    try {
+      for (;;) {
+        if (!this.fuente || this.modo === 'parado' || this.modo === 'fin' || this.modo === 'dormido') break;
+        const i = this.siguientePorHacer();
+        if (i < 0) break;
+        const g = this.tanda;
+        const b = this.bloques[i];
+        b.estado = 1;
+        try {
+          await this.hacerBloque(i, b, g);
+        } catch (e) {
+          if (g !== this.tanda || (e && e.cancelado)) continue;
+          b.estado = 0;
+          anotar('error', `no se pudo preparar el bloque ${i}: ${e.message || e}`);
+          if (this.fuente && this.fuente.alFallar) this.fuente.alFallar(e);
+          this.detener('error');
+          break;
+        }
+        if (g !== this.tanda) continue;
+        if (this.modo === 'esperando' && i === this.actual) this.sonar(i, this.posPendiente);
+      }
+    } finally {
+      this.bombeando = false;
+    }
+  }
+
+  async hacerBloque(i, b, g) {
+    const velocidad = this.velocidad;
+    const trozos = [];
+    let frecuencia = 0;
+    let total = 0;
+    for (const u of b.unidades) {
+      const unidad = this.plan.unidades[u];
+      const r = await this.fuente.sintetizar(unidad.texto, velocidad);
+      if (g !== this.tanda) { const e = new Error('cancelado'); e.cancelado = true; throw e; }
+      frecuencia = r.frecuencia;
+      const voz = recortarSilencio(r.muestras, r.frecuencia);
+      const pausa = Math.round((unidad.pausa / velocidad) * frecuencia);
+      trozos.push({ voz, pausa });
+      total += voz.length + pausa;
+      const cubo = document.hidden ? this.datos.oculta : this.datos.visible;
+      cubo.ms += r.ms; cubo.seg += r.muestras.length / r.frecuencia; cubo.n++;
+    }
+    const junto = new Float32Array(total);
+    let pos = 0;
+    for (const t of trozos) { junto.set(t.voz, pos); pos += t.voz.length + t.pausa; }
+    const w = aWav(junto, frecuencia, { ganancia: this.fuente.ganancia || 1 });
+    b.url = URL.createObjectURL(w.blob);
+    b.dur = w.duracion;
+    b.velocidad = velocidad;
+    b.estado = 2;
+  }
+
+  limpiarAtras() {
+    let atras = 0;
+    for (let i = this.actual - 1; i >= 0; i--) {
+      const b = this.bloques[i];
+      if (b.estado !== 2) continue;
+      if (atras >= ATRAS) { URL.revokeObjectURL(b.url); b.url = null; b.estado = 0; b.dur = 0; }
+      else atras += b.dur;
+    }
+  }
+
+  // ---------- Sonar ----------
+
+  sonar(i, desde = 0) {
+    if (i >= this.bloques.length) { this.terminar(); return; }
+    const b = this.bloques[i];
+    const cambiaParte = !this.bloques[this.actual] || this.bloques[this.actual].parte !== b.parte;
+    this.actual = i;
+    clearTimeout(this.temporizadorPausa);
+    if (b.estado !== 2) {
+      if (this.modo !== 'esperando' || !this.datos.esperaDesde) this.datos.esperaDesde = performance.now();
+      this.modo = 'esperando';
+      this.posPendiente = desde;
+      this.mantenerVivo();
+      this.avisar();
+      this.bombear();
+      return;
+    }
+    if (this.modo === 'esperando' && this.datos.esperaDesde && this.datos.primerSonido && !this.datos.salto) {
+      const espera = performance.now() - this.datos.esperaDesde;
+      if (espera > 400) {
+        this.datos.esperas++; this.datos.esperaTotal += espera;
+        anotar('audio', `espera de ${(espera / 1000).toFixed(1)} s antes del bloque ${i}: la voz no llegaba a tiempo`);
+      }
+    }
+    this.datos.salto = false;
+    this.datos.esperaDesde = 0;
+    const a = this.audio;
+    const g = this.generacion;
+    this.clase = 'bloque';
+    this.modo = 'leyendo';
+    this.posPendiente = 0;
+    a.loop = false;
+    a.src = b.url;
+    const ritmo = this.velocidad / b.velocidad;
+    a.defaultPlaybackRate = ritmo;
+    a.playbackRate = ritmo;
+    const tocar = () => {
+      if (g !== this.generacion || this.actual !== i || this.modo !== 'leyendo') return;
+      const p = a.play();
+      if (p && p.catch) p.catch((e) => this.falloAlSonar(e, i, g));
+    };
+    if (desde > 0.05) {
+      const alCargar = () => {
+        a.removeEventListener('loadedmetadata', alCargar);
+        try { a.currentTime = Math.min(desde, Math.max(0, b.dur - 0.1)); } catch (e) { /* nada */ }
+        tocar();
+      };
+      a.addEventListener('loadedmetadata', alCargar);
+      a.load();
+    } else {
+      tocar();
+    }
+    if (cambiaParte) this.metadatos();
+    if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = 'playing'; } catch (e) { /* nada */ } }
+    this.limpiarAtras();
+    this.avisar();
+    this.bombear();
+  }
+
+  falloAlSonar(e, i, g) {
+    if (g !== this.generacion || e.name === 'AbortError') return;
+    anotar('audio', `el bloque ${i} no arranca: ${e.name}${e.message ? ' (' + e.message + ')' : ''}`);
+    if (e.name === 'NotAllowedError') {
+      // El sistema exige un toque para volver a sonar.
+      this.posPausa = { bloque: i, t: 0 };
+      this.modo = 'dormido';
+      this.avisar();
+    }
+  }
+
+  terminar() {
+    anotar('voz', 'fin del texto');
+    this.detener('fin');
+    this.alTerminar();
+  }
+
+  // ---------- Órdenes ----------
+
+  posicionActual() {
+    if (this.modo === 'leyendo') return { bloque: this.actual, t: this.audio.currentTime || 0 };
+    if ((this.modo === 'pausado' || this.modo === 'dormido') && this.posPausa) return this.posPausa;
+    return { bloque: this.actual, t: this.posPendiente || 0 };
+  }
+
+  pausar() {
+    if (this.modo !== 'leyendo' && this.modo !== 'esperando') return;
+    this.posPausa = this.posicionActual();
+    this.modo = 'pausado';
+    this.mantenerVivo();
+    clearTimeout(this.temporizadorPausa);
+    this.temporizadorPausa = setTimeout(() => this.dormir('diez minutos en pausa'), PAUSA_VIVA_MAXIMA);
+    if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = 'paused'; } catch (e) { /* nada */ } }
+    anotar('voz', 'pausa');
+    this.avisar();
+  }
+
+  // Pausa de verdad: el sistema puede dormir la página.
+  dormir(motivo) {
+    if (this.modo !== 'pausado') return;
+    this.modo = 'dormido';
+    try { this.audio.pause(); } catch (e) { /* nada */ }
+    anotar('voz', 'pausa larga (' + motivo + '): se suelta el sonido de fondo');
+    this.avisar();
+  }
+
+  continuar() {
+    if (this.modo !== 'pausado' && this.modo !== 'dormido') return;
+    clearTimeout(this.temporizadorPausa);
+    const p = this.posPausa || { bloque: this.actual, t: 0 };
+    this.posPausa = null;
+    this.modo = 'esperando';
+    this.datos.esperaDesde = 0;
+    this.datos.salto = true;
+    this.datos.finAnterior = 0;
+    anotar('voz', 'continuar');
+    this.sonar(p.bloque, Math.max(0, p.t - 0.8));
+  }
+
+  alternar() {
+    if (this.modo === 'leyendo' || this.modo === 'esperando') this.pausar();
+    else if (this.modo === 'pausado' || this.modo === 'dormido') this.continuar();
+  }
+
+  irA(bloque, t) {
+    if (this.modo === 'pausado' || this.modo === 'dormido') {
+      this.posPausa = { bloque, t };
+      this.actual = bloque;
+      this.avisar();
+      this.bombear();
+      return;
+    }
+    this.datos.salto = true;
+    this.datos.finAnterior = 0;
+    this.sonar(bloque, t);
+  }
+
+  // Salta segundos hacia delante (positivo) o hacia atrás (negativo).
+  saltar(segundos) {
+    if (!this.activo()) return;
+    let { bloque: i, t } = this.posicionActual();
+    t += segundos;
+    while (t < 0 && i > 0) {
+      const anterior = this.bloques[i - 1];
+      i--;
+      if (anterior.estado !== 2) { t = 0; break; }
+      t += anterior.dur;
+    }
+    if (t < 0) t = 0;
+    while (this.bloques[i].estado === 2 && t >= this.bloques[i].dur) {
+      if (i + 1 >= this.bloques.length) { t = Math.max(0, this.bloques[i].dur - 0.2); break; }
+      t -= this.bloques[i].dur;
+      i++;
+    }
+    // Si el bloque de destino aún no está preparado, hacia atrás se empieza por su principio;
+    // hacia delante se guarda lo que faltaba por avanzar y se aplica cuando esté listo.
+    if (this.bloques[i].estado !== 2 && segundos < 0) t = 0;
+    this.irA(i, t);
+  }
+
+  primerBloqueDeParte(parte) {
+    return this.bloques.findIndex((b) => b.parte === parte);
+  }
+
+  // Parte siguiente (+1) o anterior (-1). «Anterior» vuelve primero al principio de la parte actual.
+  irAParte(delta) {
+    if (!this.activo()) return;
+    const pos = this.posicionActual();
+    const parte = this.bloques[pos.bloque].parte;
+    let destino = parte + delta;
+    if (delta < 0) {
+      const inicio = this.primerBloqueDeParte(parte);
+      const dentro = pos.bloque > inicio + 1 || (pos.bloque === inicio + 1 && pos.t > 3);
+      if (dentro) destino = parte;
+    }
+    destino = Math.max(0, Math.min(this.plan.partes - 1, destino));
+    this.irA(this.primerBloqueDeParte(destino), 0);
+  }
+
+  ponerVelocidad(v) {
+    if (v === this.velocidad) return;
+    this.velocidad = v;
+    // Lo que ya suena se ajusta al momento; lo preparado más allá del bloque siguiente se rehace.
+    this.tanda++;
+    this.bloques.forEach((b, i) => {
+      if (i > this.actual + 1 && b.estado === 2) { URL.revokeObjectURL(b.url); b.url = null; b.estado = 0; b.dur = 0; }
+      else if (b.estado === 1) b.estado = 0;
+    });
+    if (this.modo === 'leyendo' && this.clase === 'bloque') {
+      const b = this.bloques[this.actual];
+      const ritmo = v / b.velocidad;
+      this.audio.defaultPlaybackRate = ritmo;
+      this.audio.playbackRate = ritmo;
+    }
+    this.avisar();
+    this.bombear();
+  }
+
+  // ---------- Sucesos del <audio> ----------
+
+  enlazarAudio() {
+    const a = this.audio;
+    a.addEventListener('ended', () => {
+      if (this.clase !== 'bloque' || this.modo !== 'leyendo') return;
+      this.datos.bloquesOidos++;
+      this.datos.finAnterior = performance.now();
+      this.datos.esperaDesde = 0;
+      this.sonar(this.actual + 1, 0);
+    });
+    a.addEventListener('playing', () => {
+      if (this.clase !== 'bloque') return;
+      const ahora = performance.now();
+      if (!this.datos.primerSonido) {
+        this.datos.primerSonido = ahora;
+        anotar('voz', `primer sonido a los ${((ahora - this.datos.inicio) / 1000).toFixed(1)} s de pedir la voz`);
+      } else if (this.datos.finAnterior) {
+        const hueco = ahora - this.datos.finAnterior;
+        if (hueco > this.datos.huecoMaximo) this.datos.huecoMaximo = hueco;
+        if (hueco > 1200) { this.datos.huecos++; anotar('audio', `hueco de ${(hueco / 1000).toFixed(1)} s entre bloques (antes del ${this.actual})`); }
+      }
+      this.datos.finAnterior = 0;
+    });
+    a.addEventListener('pause', () => {
+      // ¿Lo ha parado el sistema (llamada, otra aplicación, Siri) sin que lo pidamos?
+      const g = this.generacion;
+      const modo = this.modo;
+      if (modo !== 'leyendo' && modo !== 'esperando' && modo !== 'pausado') return;
+      setTimeout(() => {
+        if (g !== this.generacion || this.modo !== modo || !a.paused || a.ended) return;
+        if (modo === 'leyendo' && this.clase === 'bloque' && a.duration && a.currentTime >= a.duration - 0.15) return;
+        anotar('audio', `el sistema ha parado el sonido (estábamos en «${modo}»)`);
+        if (modo !== 'pausado') this.posPausa = this.posicionActual();
+        clearTimeout(this.temporizadorPausa);
+        this.modo = 'dormido';
+        this.avisar();
+      }, 350);
+    });
+    a.addEventListener('play', () => {
+      // El sistema ha vuelto a arrancar el sonido por su cuenta (por ejemplo, tras una llamada).
+      if (this.modo !== 'dormido') return;
+      anotar('audio', 'el sistema ha reanudado el sonido');
+      if (this.clase === 'bloque' && this.posPausa && this.posPausa.bloque === this.actual) { this.posPausa = null; this.modo = 'leyendo'; this.avisar(); this.bombear(); }
+      else this.continuar();
+    });
+    a.addEventListener('error', () => {
+      const e = a.error;
+      anotar('audio', `error del reproductor (${e ? e.code : '?'}) con «${this.clase}»`);
+    });
+    a.addEventListener('stalled', () => { if (this.clase === 'bloque') anotar('audio', 'el sonido se ha atascado'); });
+  }
+
+  // ---------- Pantalla de bloqueo y cascos ----------
+
+  metadatos() {
+    if (!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined' || !this.fuente) return;
+    const b = this.bloques[this.actual];
+    const titulos = this.plan.titulos || [];
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: (b && titulos[b.parte]) || 'Prueba de voces',
+        artist: this.fuente.etiqueta,
+        album: this.plan.titulo || 'Lector',
+        artwork: [
+          { src: 'iconos/icono-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'iconos/icono-512.png', sizes: '512x512', type: 'image/png' },
+        ],
+      });
+    } catch (e) { /* nada */ }
+  }
+
+  resumen() {
+    const d = this.datos;
+    const factor = (c) => (c.seg ? (c.seg / (c.ms / 1000)).toFixed(1) + ' veces más rápido que el tiempo real (' + c.n + ' frases)' : 'sin datos');
+    return [
+      `bloques oídos: ${d.bloquesOidos}`,
+      `síntesis con la página a la vista: ${factor(d.visible)}`,
+      `síntesis con la página oculta: ${factor(d.oculta)}`,
+      `huecos de más de 1,2 s: ${d.huecos}; el mayor entre bloques: ${(d.huecoMaximo / 1000).toFixed(2)} s`,
+      `esperas por falta de voz: ${d.esperas} (${(d.esperaTotal / 1000).toFixed(1)} s en total)`,
+    ].join('; ');
+  }
+}

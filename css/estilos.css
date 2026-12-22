@@ -1,0 +1,141 @@
+/* Lector. Tema nocturno: mar de noche, papel claro y la luz de un faro. */
+:root {
+  --noche: #0f2230;
+  --agua: #17364a;
+  --orilla: #24506b;
+  --papel: #f5f0e4;
+  --bruma: #b9cfda;
+  --faro: #f4c55a;
+  --faro-fuerte: #ffd980;
+  --aviso: #ff9d8a;
+  --letra: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --titulo: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --mando-alto: 5.5rem;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--noche);
+  color: var(--papel);
+  font-family: var(--letra);
+  font-size: 1.1875rem;
+  line-height: 1.5;
+  padding-bottom: calc(var(--mando-alto) + env(safe-area-inset-bottom, 0px) + 1.5rem);
+}
+
+.cabecera {
+  padding: calc(env(safe-area-inset-top, 0px) + 1.75rem) 1.25rem 1.5rem;
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgba(244, 197, 90, 0.28) 0%, rgba(244, 197, 90, 0.08) 32%, rgba(244, 197, 90, 0) 60%),
+    var(--noche);
+  border-bottom: 1px solid var(--orilla);
+}
+
+h1, h2, h3 { font-family: var(--titulo); font-weight: 600; line-height: 1.15; margin: 0; }
+h1 { font-size: 2.35rem; letter-spacing: -0.01em; }
+h2 { font-size: 1.6rem; margin-bottom: 0.6rem; }
+h3 { font-size: 1.3rem; margin: 1.6rem 0 0.35rem; color: var(--faro-fuerte); }
+
+.lema { margin: 0.5rem 0 0; color: var(--bruma); max-width: 34rem; }
+
+main { max-width: 42rem; margin: 0 auto; padding: 0 1.25rem; }
+
+section { padding: 1.75rem 0 0.5rem; }
+section + section { border-top: 1px solid var(--agua); margin-top: 1.5rem; }
+
+p { margin: 0 0 0.9rem; }
+
+.detalle { color: var(--bruma); font-size: 1.05rem; }
+.detalle:empty { display: none; }
+
+.estado {
+  font-size: 1.3rem;
+  font-weight: 600;
+  padding: 0.85rem 1rem;
+  border-left: 0.4rem solid var(--faro);
+  background: var(--agua);
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+
+button, select {
+  font: inherit;
+  color: var(--noche);
+  background: var(--papel);
+  border: 0.15rem solid var(--papel);
+  border-radius: 0.6rem;
+  min-height: 3.5rem;
+  padding: 0.75rem 1rem;
+  width: 100%;
+  margin: 0 0 0.75rem;
+  text-align: left;
+  font-weight: 600;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+select { appearance: auto; }
+
+button:active { transform: translateY(1px); background: var(--faro-fuerte); border-color: var(--faro-fuerte); }
+
+button:focus-visible, select:focus-visible {
+  outline: 0.25rem solid var(--faro);
+  outline-offset: 0.2rem;
+}
+
+button.discreto {
+  background: transparent;
+  color: var(--papel);
+  border-color: var(--orilla);
+  font-weight: 500;
+}
+
+/* Voces: lo que cambia (descargando, leyendo) se ve además de decirse en el texto. */
+button.voz { background: var(--agua); color: var(--papel); border-color: var(--orilla); }
+button.voz .sub { display: block; font-weight: 400; font-size: 1rem; color: var(--bruma); }
+button.voz[data-estado="lista"] { border-color: var(--bruma); }
+button.voz[data-estado="descargando"] { border-style: dashed; border-color: var(--faro); }
+button.voz[data-estado="leyendo"] { background: var(--faro); color: var(--noche); border-color: var(--faro-fuerte); }
+button.voz[data-estado="leyendo"] .sub { color: var(--noche); }
+
+.pareja { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+
+.campo { display: block; font-weight: 600; margin: 0.4rem 0 0.35rem; }
+
+.pasos { margin: 0 0 1rem; padding-left: 1.3rem; }
+.pasos li { margin-bottom: 0.55rem; }
+
+.mando {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  display: grid;
+  grid-template-columns: 1fr 1.15fr 1fr;
+  gap: 0.6rem;
+  padding: 0.75rem 0.75rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  background: rgba(15, 34, 48, 0.97);
+  border-top: 0.15rem solid var(--faro);
+}
+
+.mando button {
+  margin: 0;
+  min-height: calc(var(--mando-alto) - 1.5rem);
+  text-align: center;
+  font-size: 1.05rem;
+  line-height: 1.2;
+  padding: 0.5rem 0.4rem;
+}
+
+.mando .principal { background: var(--faro); border-color: var(--faro); font-size: 1.25rem; }
+
+@media (min-width: 40rem) {
+  body { font-size: 1.25rem; }
+  .mando { padding-left: calc((100vw - 40rem) / 2); padding-right: calc((100vw - 40rem) / 2); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button:active { transform: none; }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "lector",
+  "private": true,
+  "type": "module",
+  "description": "Lector de libros en voz alta, local y accesible. Fase 1: prueba de voces."
+}

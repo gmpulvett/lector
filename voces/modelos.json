@@ -1,0 +1,405 @@
+{
+ "supertonic3": {
+  "nombre": "Supertonic 3",
+  "frecuencia": 44100,
+  "licencia": "OpenRAIL-M (Supertone)",
+  "familia": "supertonic",
+  "bytes": 145295768,
+  "archivos": [
+   {
+    "nombre": "duration_predictor.int8.onnx",
+    "bytes": 3700147,
+    "partes": [
+     {
+      "ruta": "voces/supertonic3/duration_predictor.int8.onnx.p00",
+      "bytes": 3700147,
+      "sha256": "c3eb91414d5ff8a7a239b7fe9e34e7e2bf8a8140d8375ffb14718b1c639325db"
+     }
+    ]
+   },
+   {
+    "nombre": "text_encoder.int8.onnx",
+    "bytes": 36416150,
+    "partes": [
+     {
+      "ruta": "voces/supertonic3/text_encoder.int8.onnx.p00",
+      "bytes": 20971520,
+      "sha256": "c816be63b7d4673e464776a70ee792a1328ff5928e209d9b0106531a1af53694"
+     },
+     {
+      "ruta": "voces/supertonic3/text_encoder.int8.onnx.p01",
+      "bytes": 15444630,
+      "sha256": "9920c3dbacaafe96db579bc6f2dd2cd607853fea5e363fcc16505a12d2f1779e"
+     }
+    ]
+   },
+   {
+    "nombre": "vector_estimator.int8.onnx",
+    "bytes": 78400833,
+    "partes": [
+     {
+      "ruta": "voces/supertonic3/vector_estimator.int8.onnx.p00",
+      "bytes": 20971520,
+      "sha256": "08b909e8049062c70e52ddbbb28d753b8f95c9783a4dac92be6bdf82ce8f121e"
+     },
+     {
+      "ruta": "voces/supertonic3/vector_estimator.int8.onnx.p01",
+      "bytes": 20971520,
+      "sha256": "abb87735af2c065d1353e2e71a22ccc0559628ebd0127d72de77cb99bbde3c7c"
+     },
+     {
+      "ruta": "voces/supertonic3/vector_estimator.int8.onnx.p02",
+      "bytes": 20971520,
+      "sha256": "e869871af7fca2734d624b034dc45bc40992e74ee194a1331fd049003917959e"
+     },
+     {
+      "ruta": "voces/supertonic3/vector_estimator.int8.onnx.p03",
+      "bytes": 15486273,
+      "sha256": "51978cf96bbff1f16b4da859bbe24a798583a7f3bca3a4bfb5f3295f037cf17c"
+     }
+    ]
+   },
+   {
+    "nombre": "vocoder.int8.onnx",
+    "bytes": 25991073,
+    "partes": [
+     {
+      "ruta": "voces/supertonic3/vocoder.int8.onnx.p00",
+      "bytes": 20971520,
+      "sha256": "6750ad35bc988095b687be2ce5abcc314fa2cf385947e3dbe7bcc1e22c5ad068"
+     },
+     {
+      "ruta": "voces/supertonic3/vocoder.int8.onnx.p01",
+      "bytes": 5019553,
+      "sha256": "2d4a89597614b20eb5bae44db7e302c85709611d231b82bbe912c2841018159a"
+     }
+    ]
+   },
+   {
+    "nombre": "tts.json",
+    "bytes": 8253,
+    "partes": [
+     {
+      "ruta": "voces/supertonic3/tts.json.p00",
+      "bytes": 8253,
+      "sha256": "42078d3aef1cd43ab43021f3c54f47d2d75ceb4e75f627f118890128b06a0d09"
+     }
+    ]
+   },
+   {
+    "nombre": "unicode_indexer.bin",
+    "bytes": 262144,
+    "partes": [
+     {
+      "ruta": "voces/supertonic3/unicode_indexer.bin.p00",
+      "bytes": 262144,
+      "sha256": "8402ca48e5189a8950138580b0fff64db6f072f24ac07cd54ba8b2fbb9883b30"
+     }
+    ]
+   },
+   {
+    "nombre": "voice.bin",
+    "bytes": 517168,
+    "partes": [
+     {
+      "ruta": "voces/supertonic3/voice.bin.p00",
+      "bytes": 517168,
+      "sha256": "67d5209b0ee8ce6c74105ffbe12fe6a7628aea3b4ba2fcb308a4a67938a93ce8"
+     }
+    ]
+   }
+  ]
+ },
+ "piper-daniela": {
+  "nombre": "Piper Daniela",
+  "frecuencia": 22050,
+  "espeak": "es-419",
+  "licencia": "CC BY-SA 4.0 (datos)",
+  "familia": "piper",
+  "bytes": 113852833,
+  "archivos": [
+   {
+    "nombre": "modelo.onnx",
+    "bytes": 113851893,
+    "partes": [
+     {
+      "ruta": "voces/piper-daniela/modelo.onnx.p00",
+      "bytes": 20971520,
+      "sha256": "dff17dbe0b410bb3331c43c3a08a6bcc24b17bb6047cccc0fde64e9e7cd4d00e"
+     },
+     {
+      "ruta": "voces/piper-daniela/modelo.onnx.p01",
+      "bytes": 20971520,
+      "sha256": "89281daacbab81e1299cb2a6f2cda43744fc784ab48192c15bb615c88063b7da"
+     },
+     {
+      "ruta": "voces/piper-daniela/modelo.onnx.p02",
+      "bytes": 20971520,
+      "sha256": "2a0e177c26e0ae927317ee1201e2cb9919f515df301c8269fb61d9d1f61b9244"
+     },
+     {
+      "ruta": "voces/piper-daniela/modelo.onnx.p03",
+      "bytes": 20971520,
+      "sha256": "08345cd4fd287f5c11ecf0c37d94a8e1536b258651556cc965bfe431e5545afe"
+     },
+     {
+      "ruta": "voces/piper-daniela/modelo.onnx.p04",
+      "bytes": 20971520,
+      "sha256": "5c026bf2a5b3adb84b2a8fc5b0dca7ac0f526ab6e3529fb138cfa241f7292243"
+     },
+     {
+      "ruta": "voces/piper-daniela/modelo.onnx.p05",
+      "bytes": 8994293,
+      "sha256": "59ee143ff80cba57791581c8be7384e794d628076f87a117a77dc98a17e5f929"
+     }
+    ]
+   },
+   {
+    "nombre": "tokens.txt",
+    "bytes": 940,
+    "partes": [
+     {
+      "ruta": "voces/piper-daniela/tokens.txt.p00",
+      "bytes": 940,
+      "sha256": "ef3a7e4a8d1af0c9d4dc45aaae1a6242ebe24a7ed6f3d025a49eb29682784c6d"
+     }
+    ]
+   }
+  ]
+ },
+ "piper-claude": {
+  "nombre": "Piper Claude",
+  "frecuencia": 22050,
+  "espeak": "es-419",
+  "licencia": "Apache-2.0",
+  "familia": "piper",
+  "bytes": 62950262,
+  "archivos": [
+   {
+    "nombre": "modelo.onnx",
+    "bytes": 62949322,
+    "partes": [
+     {
+      "ruta": "voces/piper-claude/modelo.onnx.p00",
+      "bytes": 20971520,
+      "sha256": "127c298369ffd01f639b8270a6a7fe006ffe4f6b04fa657180792d7a02586750"
+     },
+     {
+      "ruta": "voces/piper-claude/modelo.onnx.p01",
+      "bytes": 20971520,
+      "sha256": "70d533fd636b44a3833c7b342c763f07aad2517deb98eef5f584ec6d05eb6ca3"
+     },
+     {
+      "ruta": "voces/piper-claude/modelo.onnx.p02",
+      "bytes": 20971520,
+      "sha256": "15ee529eba051ce71f6e12b7322aab4b9e38b57e929a03fdcaff4593e0b043b1"
+     },
+     {
+      "ruta": "voces/piper-claude/modelo.onnx.p03",
+      "bytes": 34762,
+      "sha256": "374ea79b1b622bae373ad0dd2848f683d8fedb29ff3f53280b0a97c77c20cb03"
+     }
+    ]
+   },
+   {
+    "nombre": "tokens.txt",
+    "bytes": 940,
+    "partes": [
+     {
+      "ruta": "voces/piper-claude/tokens.txt.p00",
+      "bytes": 940,
+      "sha256": "ef3a7e4a8d1af0c9d4dc45aaae1a6242ebe24a7ed6f3d025a49eb29682784c6d"
+     }
+    ]
+   }
+  ]
+ },
+ "piper-ald": {
+  "nombre": "Piper Ald",
+  "frecuencia": 22050,
+  "espeak": "es-419",
+  "licencia": "Unlicense (datos)",
+  "familia": "piper",
+  "bytes": 63150121,
+  "archivos": [
+   {
+    "nombre": "modelo.onnx",
+    "bytes": 63149200,
+    "partes": [
+     {
+      "ruta": "voces/piper-ald/modelo.onnx.p00",
+      "bytes": 20971520,
+      "sha256": "adc8a5e68bbf4db03e8c06855cfa509aa5e249f0ff1690b9c5e3cb77e5141b72"
+     },
+     {
+      "ruta": "voces/piper-ald/modelo.onnx.p01",
+      "bytes": 20971520,
+      "sha256": "b7e788beebaef61a7909e3bc08a5731bd437c7cbabb888ec03ccb71007e58462"
+     },
+     {
+      "ruta": "voces/piper-ald/modelo.onnx.p02",
+      "bytes": 20971520,
+      "sha256": "83ebd03dfd0821387370ea0c763b3b276f4383df263d93c9b5a0a3d25cc3c9de"
+     },
+     {
+      "ruta": "voces/piper-ald/modelo.onnx.p03",
+      "bytes": 234640,
+      "sha256": "25d990c8c95cba6bfe47f34c8c670ec585c7da8eaa11f3824b47f3bac1d1f56c"
+     }
+    ]
+   },
+   {
+    "nombre": "tokens.txt",
+    "bytes": 921,
+    "partes": [
+     {
+      "ruta": "voces/piper-ald/tokens.txt.p00",
+      "bytes": 921,
+      "sha256": "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9"
+     }
+    ]
+   }
+  ]
+ },
+ "piper-davefx": {
+  "nombre": "Piper Davefx",
+  "frecuencia": 22050,
+  "espeak": "es",
+  "licencia": "CC0 (datos)",
+  "familia": "piper",
+  "bytes": 63150099,
+  "archivos": [
+   {
+    "nombre": "modelo.onnx",
+    "bytes": 63149192,
+    "partes": [
+     {
+      "ruta": "voces/piper-davefx/modelo.onnx.p00",
+      "bytes": 20971520,
+      "sha256": "3135ea66c0361fef8dca722466f19f27a88f2d1eb7e8a4c689d58d1a8fc5835d"
+     },
+     {
+      "ruta": "voces/piper-davefx/modelo.onnx.p01",
+      "bytes": 20971520,
+      "sha256": "6f5cc4995294c34a4fbcba1c61a19ff842e8b9e8b9b7f114f6ee5eafcb0fc97b"
+     },
+     {
+      "ruta": "voces/piper-davefx/modelo.onnx.p02",
+      "bytes": 20971520,
+      "sha256": "e1548fbf37457f861c8c43dc426ebe552f0d69fba84a252d03df0d368765df97"
+     },
+     {
+      "ruta": "voces/piper-davefx/modelo.onnx.p03",
+      "bytes": 234632,
+      "sha256": "cd403affce9d5a41e11f49a8194e9c18b772e705cdb893e15028157a5b6b9b2c"
+     }
+    ]
+   },
+   {
+    "nombre": "tokens.txt",
+    "bytes": 907,
+    "partes": [
+     {
+      "ruta": "voces/piper-davefx/tokens.txt.p00",
+      "bytes": 907,
+      "sha256": "2619c1a9de1bcf928162f40c583caf39368cfd6b2340c7bcad51dc634411ec36"
+     }
+    ]
+   }
+  ]
+ },
+ "piper-sharvard": {
+  "nombre": "Piper Sharvard",
+  "frecuencia": 22050,
+  "espeak": "es",
+  "licencia": "CC BY 3.0 (datos)",
+  "familia": "piper",
+  "bytes": 76683452,
+  "archivos": [
+   {
+    "nombre": "modelo.onnx",
+    "bytes": 76682531,
+    "partes": [
+     {
+      "ruta": "voces/piper-sharvard/modelo.onnx.p00",
+      "bytes": 20971520,
+      "sha256": "4664888b693dc0650233f841e950db6647e3f87916676d7c194503321762321c"
+     },
+     {
+      "ruta": "voces/piper-sharvard/modelo.onnx.p01",
+      "bytes": 20971520,
+      "sha256": "e3b3bec92097fea974279086f7127bbb2afeedea0cd843eb8e10a9bcba8a1d71"
+     },
+     {
+      "ruta": "voces/piper-sharvard/modelo.onnx.p02",
+      "bytes": 20971520,
+      "sha256": "dad21177eb6d07c4e51216c4e5bf5dfbbb7fc547237019e3869bf1d02f019765"
+     },
+     {
+      "ruta": "voces/piper-sharvard/modelo.onnx.p03",
+      "bytes": 13767971,
+      "sha256": "1204148390b74aa5884a878ef86be08066efb0a68aaed359e286924c8c1921db"
+     }
+    ]
+   },
+   {
+    "nombre": "tokens.txt",
+    "bytes": 921,
+    "partes": [
+     {
+      "ruta": "voces/piper-sharvard/tokens.txt.p00",
+      "bytes": 921,
+      "sha256": "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9"
+     }
+    ]
+   }
+  ]
+ },
+ "piper-miro": {
+  "nombre": "Piper Miro",
+  "frecuencia": 22050,
+  "espeak": "es",
+  "licencia": "CC BY-NC-SA 4.0 (solo uso no comercial)",
+  "familia": "piper",
+  "bytes": 63154729,
+  "archivos": [
+   {
+    "nombre": "modelo.onnx",
+    "bytes": 63153775,
+    "partes": [
+     {
+      "ruta": "voces/piper-miro/modelo.onnx.p00",
+      "bytes": 20971520,
+      "sha256": "6a9994e01fe9e925eb72b9a5be0b8143f881332362ed6ab4d6e91d72b3f67c59"
+     },
+     {
+      "ruta": "voces/piper-miro/modelo.onnx.p01",
+      "bytes": 20971520,
+      "sha256": "e4a605f98221f79945b35d0fd5a2cd6e2a6cf576bbc7b7cac76cff0715c3bf5d"
+     },
+     {
+      "ruta": "voces/piper-miro/modelo.onnx.p02",
+      "bytes": 20971520,
+      "sha256": "0bcd28d550ba69962a6edb7e705f5a7060927aefb4985f3f8ec7d62d0279ca39"
+     },
+     {
+      "ruta": "voces/piper-miro/modelo.onnx.p03",
+      "bytes": 239215,
+      "sha256": "80fc1ff0b786dc87a4f9c237ef7fa1f705337b75338a4f49347087dd7b8fac19"
+     }
+    ]
+   },
+   {
+    "nombre": "tokens.txt",
+    "bytes": 954,
+    "partes": [
+     {
+      "ruta": "voces/piper-miro/tokens.txt.p00",
+      "bytes": 954,
+      "sha256": "620e1aecf1a68fea3ba5850d137b0138fa2037c9b372dad13b95a2a215d0849a"
+     }
+    ]
+   }
+  ]
+ }
+}

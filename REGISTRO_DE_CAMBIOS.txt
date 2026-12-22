@@ -1,0 +1,13 @@
+REGISTRO DE CAMBIOS DEL LECTOR
+
+Versión 1 (22/12/2026). Prueba de voces.
+- Página de prueba con 17 voces locales en español: Supertonic 3 (diez voces, 145 megas) y siete voces Piper
+  (Daniela, Claude, Ald, Dave, Sharvard hombre y mujer, Miro). Además lista las voces del propio teléfono.
+- Texto de ejemplo original de unos seis minutos, en ocho partes («El faro de los libros»).
+- Motor de voz sherpa-onnx 2.0.4 en WebAssembly dentro de un trabajador; fonetizador piper-phonemize aparte.
+- Lectura por un solo elemento de audio, con sonido casi mudo de relleno para que el sistema no duerma la página:
+  pensado para seguir con la pantalla bloqueada y responder a los botones de los cascos.
+- Mando: pausa y continuar, atrás y adelante 15 segundos, parte anterior y siguiente, velocidad, detener.
+- Voces guardadas en el teléfono (IndexedDB) por trozos de 20 megas, con comprobación de cada trozo.
+- Servicio sin conexión propio (la aplicación se guarda en IndexedDB, no en la caché del navegador).
+- Informe para compartir: aparato, voces, tiempos de síntesis con la página a la vista y oculta, huecos, botones recibidos.
