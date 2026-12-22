@@ -70,6 +70,7 @@ export class MotorDeVoz {
     this.modeloId = null;
     this.modelo = null;
     this.info = null;
+    this.roto = false;   // el motor ha dado un fallo grave y hay que cargarlo de nuevo
   }
 
   // Deja lista una voz ya descargada. Devuelve datos de la carga (tiempos, frecuencia).
@@ -77,7 +78,8 @@ export class MotorDeVoz {
     if (this.modeloId === id && this.canal) return this.info;
     this.cerrarMotor();
     const t0 = performance.now();
-    this.canal = crearCanal(this.base + 'motor/trabajador-voz.js', (e) => this.registrar('error', 'motor: ' + e.message));
+    this.roto = false;
+    this.canal = crearCanal(this.base + 'motor/trabajador-voz.js', (e) => { this.roto = true; this.registrar('error', 'motor: ' + e.message); });
     this.modeloId = id;
     this.modelo = modelo;
     const canal = this.canal;

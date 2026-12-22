@@ -10,16 +10,28 @@
 
 import { aWav, recortarSilencio, wavCasiMudo } from './audio.js';
 import { anotar, vigilarParadas } from './informe.js';
+import { bloqueDeUnidad } from './normalizar.js';
 
 const ADELANTE = 80;                    // segundos de sonido que se preparan por delante
 const ATRAS = 50;                       // segundos ya oídos que se conservan para retroceder
 const PAUSA_VIVA_MAXIMA = 10 * 60 * 1000; // la pausa mantiene viva la página 10 minutos como mucho
+const SINTESIS_MAXIMA = 2;              // la voz se sintetiza como mucho al doble; lo demás lo acelera el reproductor
+const FALLOS_SEGUIDOS = 4;              // frases seguidas que pueden fallar antes de parar la lectura
 
 export class Reproductor {
-  constructor({ audio, alCambiar = () => {}, alTerminar = () => {} }) {
+  // alCambiar(estado): cambia el modo o el sitio.   alTerminar(): se acabó el texto.
+  // alAvanzar(unidad): empieza a sonar otra frase.   alFinDeParte(parte): acaba un capítulo; si devuelve 'parar', se queda ahí.
+  // alHacerBloque({ letras, segundos }): datos reales de la voz, para calcular el tiempo que falta.
+  constructor({ audio, alCambiar = () => {}, alTerminar = () => {}, alAvanzar = () => {}, alFinDeParte = () => null, alHacerBloque = () => {} }) {
     this.audio = audio;
     this.alCambiar = alCambiar;
     this.alTerminar = alTerminar;
+    this.alAvanzar = alAvanzar;
+    this.alFinDeParte = alFinDeParte;
+    this.alHacerBloque = alHacerBloque;
+    this.unidadVista = -1;
+    this.unidadPendiente = -1;
+    this.fallosSeguidos = 0;
     this.modo = 'parado';      // parado | esperando | leyendo | pausado | dormido | fin
     this.clase = 'nada';       // qué hay puesto en el <audio>: nada | silencio | bloque
     this.fuente = null;
@@ -63,7 +75,34 @@ export class Reproductor {
       bloques: this.bloques.length,
       velocidad: this.velocidad,
       etiqueta: this.fuente ? this.fuente.etiqueta : '',
+      unidad: this.unidadActual(),
     };
+  }
+
+  // Unidad (frase) que cae en el segundo t de un bloque.
+  unidadEn(i, t) {
+    const b = this.bloques[i];
+    if (!b) return 0;
+    if (b.estado === 2 && b.cortes) {
+      let n = 0;
+      while (n + 1 < b.cortes.length && b.cortes[n + 1] <= t + 0.05) n++;
+      return b.unidades[Math.min(b.unidades.length - 1, b.primera + n)];
+    }
+    return b.unidades[Math.min(b.unidades.length - 1, b.desdeIdx || 0)];
+  }
+
+  // Frase que está sonando (o en la que se quedó la pausa).
+  unidadActual() {
+    if (!this.bloques.length) return 0;
+    if (this.unidadPendiente >= 0 && this.modo === 'esperando') return this.unidadPendiente;
+    const p = this.posicionActual();
+    return this.unidadEn(p.bloque, p.t);
+  }
+
+  avisarAvance() {
+    if (!this.activo()) return;
+    const u = this.unidadActual();
+    if (u !== this.unidadVista) { this.unidadVista = u; this.alAvanzar(u); }
   }
 
   activo() {
@@ -73,6 +112,7 @@ export class Reproductor {
   avisar() {
     vigilarParadas(this.modo === 'leyendo' || this.modo === 'esperando' || this.modo === 'pausado');
     this.alCambiar(this.estado());
+    this.avisarAvance();
   }
 
   // ---------- Arranque en frío ----------
@@ -134,14 +174,23 @@ export class Reproductor {
   // ---------- Empezar y parar ----------
 
   // fuente: { etiqueta, ganancia, sintetizar(texto, velocidad) -> { muestras, frecuencia, ms } }
-  empezar({ plan, fuente, desdeBloque = 0 }) {
+  // desdeUnidad: frase exacta por la que empezar (manda sobre desdeBloque).
+  empezar({ plan, fuente, desdeBloque = 0, desdeUnidad = -1 }) {
     this.liberarBloques();
     this.generacion++;
     this.tanda++;
     this.plan = plan;
     this.fuente = fuente;
-    this.bloques = plan.bloques.map((b) => ({ parte: b.parte, unidades: b.unidades, estado: 0, url: null, dur: 0, velocidad: 1 }));
-    this.actual = Math.min(desdeBloque, this.bloques.length - 1);
+    this.bloques = plan.bloques.map((b) => ({ parte: b.parte, unidades: b.unidades, letras: b.letras || 0, estado: 0, url: null, dur: 0, velocidad: 1, desdeIdx: 0, primera: 0, cortes: null }));
+    this.actual = Math.max(0, Math.min(desdeBloque, this.bloques.length - 1));
+    this.unidadVista = -1;
+    this.unidadPendiente = -1;
+    this.fallosSeguidos = 0;
+    if (desdeUnidad >= 0 && this.bloques.length) {
+      const sitio = bloqueDeUnidad(plan, desdeUnidad);
+      this.actual = sitio.bloque;
+      this.bloques[sitio.bloque].desdeIdx = sitio.idx;
+    }
     this.posPendiente = 0;
     this.posPausa = null;
     this.datos = this.datosNuevos();
@@ -174,6 +223,15 @@ export class Reproductor {
     b.url = null;
   }
 
+  // Deja un bloque por hacer, empezando por la frase idx (0 = entero).
+  reiniciarBloque(i, idx = 0) {
+    const b = this.bloques[i];
+    if (!b) return;
+    if (b.estado === 1) this.tanda++; // lo que se estuviera sintetizando de él ya no vale
+    this.liberar(b);
+    b.estado = 0; b.dur = 0; b.cortes = null; b.primera = 0; b.desdeIdx = idx;
+  }
+
   liberarBloques() {
     for (const b of this.bloques) this.liberar(b);
     this.bloques = [];
@@ -195,6 +253,8 @@ export class Reproductor {
     let delante = 0;
     for (let i = this.actual; i < this.bloques.length; i++) {
       const b = this.bloques[i];
+      // Un bloque hecho a medias (se empezó a leer por su mitad) que vuelve a quedar por delante se rehace entero.
+      if (i > this.actual && b.estado !== 1 && (b.primera > 0 || b.desdeIdx > 0)) this.reiniciarBloque(i, 0);
       if (b.estado === 0) return delante < ADELANTE ? i : -1;
       if (i > this.actual) delante += b.dur;
       if (delante >= ADELANTE) return -1;
@@ -216,14 +276,14 @@ export class Reproductor {
         try {
           await this.hacerBloque(i, b, g);
         } catch (e) {
-          if (g !== this.tanda || (e && e.cancelado)) continue;
+          if (g !== this.tanda || (e && e.cancelado)) { if (b.estado === 1) b.estado = 0; continue; }
           b.estado = 0;
           anotar('error', `no se pudo preparar el bloque ${i}: ${e.message || e}`);
           if (this.fuente && this.fuente.alFallar) this.fuente.alFallar(e);
           this.detener('error');
           break;
         }
-        if (g !== this.tanda) continue;
+        if (g !== this.tanda) { if (b.estado === 1) b.estado = 0; continue; }
         if (this.modo === 'esperando' && i === this.actual) this.sonar(i, this.posPendiente);
       }
     } finally {
@@ -231,33 +291,64 @@ export class Reproductor {
     }
   }
 
+  velocidadDeSintesis() {
+    return Math.min(this.velocidad, SINTESIS_MAXIMA);
+  }
+
   async hacerBloque(i, b, g) {
-    const velocidad = this.velocidad;
+    const velocidad = this.velocidadDeSintesis();
+    const desde = Math.min(b.desdeIdx || 0, b.unidades.length - 1);
+    const cancelar = () => { const e = new Error('cancelado'); e.cancelado = true; return e; };
     const trozos = [];
     let frecuencia = 0;
     let total = 0;
-    for (const u of b.unidades) {
-      const unidad = this.plan.unidades[u];
-      const r = await this.fuente.sintetizar(unidad.texto, velocidad);
-      if (g !== this.tanda) { const e = new Error('cancelado'); e.cancelado = true; throw e; }
-      frecuencia = r.frecuencia;
-      const voz = recortarSilencio(r.muestras, r.frecuencia);
-      const pausa = Math.round((unidad.pausa / velocidad) * frecuencia);
-      trozos.push({ voz, pausa });
-      total += voz.length + pausa;
-      const cubo = document.hidden ? this.datos.oculta : this.datos.visible;
-      cubo.ms += r.ms; cubo.seg += r.muestras.length / r.frecuencia; cubo.n++;
+    let letras = 0;
+    let segundosDeVoz = 0;
+    for (let n = desde; n < b.unidades.length; n++) {
+      const unidad = this.plan.unidades[b.unidades[n]];
+      let r = null;
+      try {
+        r = await this.fuente.sintetizar(unidad.texto, velocidad);
+      } catch (e) {
+        if (g !== this.tanda || (e && e.cancelado)) throw cancelar();
+        // Una frase que la voz no sabe decir no puede parar el libro: se salta. Varias seguidas sí son una avería.
+        this.fallosSeguidos++;
+        anotar('error', `frase saltada (${this.fallosSeguidos}): ${(e && e.message) || e}`.slice(0, 220));
+        if (this.fallosSeguidos >= FALLOS_SEGUIDOS) throw e;
+      }
+      if (g !== this.tanda) throw cancelar();
+      let voz = new Float32Array(0);
+      if (r && r.muestras && r.muestras.length) {
+        this.fallosSeguidos = 0;
+        frecuencia = r.frecuencia;
+        voz = recortarSilencio(r.muestras, r.frecuencia);
+        letras += unidad.texto.length;
+        segundosDeVoz += voz.length / r.frecuencia;
+        const cubo = document.hidden ? this.datos.oculta : this.datos.visible;
+        cubo.ms += r.ms; cubo.seg += r.muestras.length / r.frecuencia; cubo.n++;
+      }
+      trozos.push({ voz, pausa: unidad.pausa / velocidad });
     }
-    const junto = new Float32Array(total);
+    if (!frecuencia) frecuencia = 22050;
+    const cortes = [];
+    for (const t of trozos) {
+      cortes.push(total / frecuencia);
+      t.muestrasDePausa = Math.round(t.pausa * frecuencia);
+      total += t.voz.length + t.muestrasDePausa;
+    }
+    const junto = new Float32Array(Math.max(total, Math.round(frecuencia * 0.15)));
     let pos = 0;
-    for (const t of trozos) { junto.set(t.voz, pos); pos += t.voz.length + t.pausa; }
+    for (const t of trozos) { junto.set(t.voz, pos); pos += t.voz.length + t.muestrasDePausa; }
     const w = aWav(junto, frecuencia, { ganancia: this.fuente.ganancia || 1 });
     const enlace = await this.aEnlace(w.blob);
-    if (g !== this.tanda) { const e = new Error('cancelado'); e.cancelado = true; throw e; }
+    if (g !== this.tanda) { if (enlace.startsWith('blob:')) URL.revokeObjectURL(enlace); throw cancelar(); }
     b.url = enlace;
     b.dur = w.duracion;
     b.velocidad = velocidad;
+    b.cortes = cortes;
+    b.primera = desde;
     b.estado = 2;
+    if (letras > 20) this.alHacerBloque({ letras, segundos: segundosDeVoz * velocidad, pausas: (w.duracion - segundosDeVoz) * velocidad });
   }
 
   limpiarAtras() {
@@ -296,6 +387,12 @@ export class Reproductor {
     }
     this.datos.salto = false;
     this.datos.esperaDesde = 0;
+    // Si se pidió una frase concreta de este bloque, se arranca justo en ella.
+    if (this.unidadPendiente >= 0) {
+      const idx = b.unidades.indexOf(this.unidadPendiente);
+      this.unidadPendiente = -1;
+      if (idx >= 0 && b.cortes && idx >= b.primera) desde = b.cortes[idx - b.primera] || 0;
+    }
     const a = this.audio;
     const g = this.generacion;
     this.clase = 'bloque';
@@ -407,11 +504,34 @@ export class Reproductor {
     this.sonar(bloque, t);
   }
 
+  // Salta a una frase concreta (un capítulo, un marcador, un resultado de la búsqueda).
+  irAUnidad(u) {
+    if (!this.activo()) return;
+    const { bloque: i, idx } = bloqueDeUnidad(this.plan, u);
+    const b = this.bloques[i];
+    if (b.estado === 2 && b.primera <= idx) {
+      this.unidadPendiente = -1;
+      this.irA(i, b.cortes[idx - b.primera] || 0);
+      return;
+    }
+    this.reiniciarBloque(i, idx);
+    if (this.modo === 'pausado' || this.modo === 'dormido') { this.irA(i, 0); return; }
+    this.unidadPendiente = b.unidades[idx];
+    this.irA(i, 0);
+  }
+
   // Salta segundos hacia delante (positivo) o hacia atrás (negativo).
   saltar(segundos) {
     if (!this.activo()) return;
     let { bloque: i, t } = this.posicionActual();
     t += segundos;
+    // Hacia atrás desde un bloque empezado por la mitad: se rehace entero y se vuelve a su principio.
+    if (t < 0 && this.bloques[i] && (this.bloques[i].primera > 0 || this.bloques[i].desdeIdx > 0)) {
+      this.reiniciarBloque(i, 0);
+      this.unidadPendiente = -1;
+      this.irA(i, 0);
+      return;
+    }
     while (t < 0 && i > 0) {
       const anterior = this.bloques[i - 1];
       i--;
@@ -431,6 +551,7 @@ export class Reproductor {
   }
 
   primerBloqueDeParte(parte) {
+    if (this.plan && this.plan.inicioDeParte && this.plan.inicioDeParte[parte] != null) return this.plan.inicioDeParte[parte];
     return this.bloques.findIndex((b) => b.parte === parte);
   }
 
@@ -446,16 +567,26 @@ export class Reproductor {
       if (dentro) destino = parte;
     }
     destino = Math.max(0, Math.min(this.plan.partes - 1, destino));
-    this.irA(this.primerBloqueDeParte(destino), 0);
+    this.irAParteExacta(destino);
+  }
+
+  irAParteExacta(parte) {
+    if (!this.activo()) return;
+    const i = this.primerBloqueDeParte(Math.max(0, Math.min(this.plan.partes - 1, parte)));
+    if (this.bloques[i].primera > 0 || this.bloques[i].desdeIdx > 0) this.reiniciarBloque(i, 0);
+    this.unidadPendiente = -1;
+    this.irA(i, 0);
   }
 
   ponerVelocidad(v) {
     if (v === this.velocidad) return;
     this.velocidad = v;
-    // Lo que ya suena se ajusta al momento; lo preparado más allá del bloque siguiente se rehace.
+    // Lo que ya suena se ajusta al momento; lo preparado más allá del bloque siguiente se rehace
+    // si hace falta sintetizarlo a otra velocidad.
+    const nueva = this.velocidadDeSintesis();
     this.tanda++;
     this.bloques.forEach((b, i) => {
-      if (i > this.actual + 1 && b.estado === 2) { this.liberar(b); b.estado = 0; b.dur = 0; }
+      if (i > this.actual + 1 && b.estado === 2 && b.velocidad !== nueva) { this.liberar(b); b.estado = 0; b.dur = 0; b.cortes = null; }
       else if (b.estado === 1) b.estado = 0;
     });
     if (this.modo === 'leyendo' && this.clase === 'bloque') {
@@ -477,10 +608,24 @@ export class Reproductor {
       this.datos.bloquesOidos++;
       this.datos.finAnterior = performance.now();
       this.datos.esperaDesde = 0;
+      const este = this.bloques[this.actual];
+      const sig = this.bloques[this.actual + 1];
+      if (sig && este && sig.parte !== este.parte && this.alFinDeParte(este.parte) === 'parar') {
+        // Se queda parado al principio del capítulo siguiente (temporizador «al acabar el capítulo»).
+        this.actual += 1;
+        this.posPausa = { bloque: this.actual, t: 0 };
+        this.modo = 'dormido';
+        this.clase = 'nada';
+        if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = 'paused'; } catch (e) { /* nada */ } }
+        anotar('voz', 'parada al acabar el capítulo');
+        this.avisar();
+        return;
+      }
       this.sonar(this.actual + 1, 0);
     });
     a.addEventListener('timeupdate', () => {
       if (!a.paused && a.currentTime > 0.03) this.ultimoAvance = performance.now();
+      if (this.clase === 'bloque' && this.modo === 'leyendo') this.avisarAvance();
     });
     a.addEventListener('playing', () => {
       if (this.clase !== 'bloque') return;
@@ -549,9 +694,9 @@ export class Reproductor {
     const titulos = this.plan.titulos || [];
     try {
       navigator.mediaSession.metadata = new MediaMetadata({
-        title: (b && titulos[b.parte]) || 'Prueba de voces',
-        artist: this.fuente.etiqueta,
-        album: this.plan.titulo || 'Lector',
+        title: (b && titulos[b.parte]) || this.plan.titulo || 'Lector',
+        artist: this.plan.titulo || this.fuente.etiqueta,
+        album: this.plan.autor || 'Lector',
         artwork: [
           { src: 'iconos/icono-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'iconos/icono-512.png', sizes: '512x512', type: 'image/png' },
