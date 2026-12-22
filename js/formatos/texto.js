@@ -1,5 +1,5 @@
 // Libros en texto sin formato (TXT) y en Markdown.
-import { unirLineas, lineasCortadas } from './comun.js';
+import { unirLineas, lineasCortadas, empiezaComoCapitulo } from './comun.js';
 
 // Bytes -> texto. Solo se distinguen UTF-8, UTF-16 y Windows-1252.
 export function descodificar(bytes) {
@@ -23,13 +23,58 @@ export function descodificar(bytes) {
   }
 }
 
+const MARCA = '\u0001';
+
+// En los textos de líneas cortadas, el título de un capítulo ocupa a veces dos o tres líneas
+// («Capítulo II. Que trata de la primera salida que de su tierra hizo el / ingenioso don Quijote»).
+// Se juntan en una sola y se marcan, para que el título no se quede a medias.
+function juntarCabeceras(lineas) {
+  const salida = [];
+  for (let i = 0; i < lineas.length; i++) {
+    const l = lineas[i].trim();
+    const sola = i === 0 || !lineas[i - 1].trim();
+    if (l && sola && l.length <= 110 && empiezaComoCapitulo(l)) {
+      const partes = [];
+      let j = i;
+      while (j < lineas.length && lineas[j].trim() && partes.length < 5) { partes.push(lineas[j].trim()); j++; }
+      const cerrada = j >= lineas.length || !lineas[j].trim();
+      const junto = partes.join(' ');
+      if (cerrada && partes.length >= 2 && partes.length <= 4 && junto.length <= 300) {
+        salida.push('', MARCA + junto, '');
+        i = j - 1;
+        continue;
+      }
+    }
+    salida.push(lineas[i]);
+  }
+  return salida;
+}
+
+// Título y autor escritos al principio del archivo («Title: …», «Autor: …»), como en los libros de dominio público.
+function datosDeCabecera(lineas) {
+  let titulo = '';
+  let autor = '';
+  let vistas = 0;
+  for (const cruda of lineas) {
+    const l = cruda.trim();
+    if (!l) continue;
+    if (++vistas > 60) break;
+    let m = /^(?:title|t[ií]tulo)\s*:\s*(.{2,150})$/i.exec(l);
+    if (m && !titulo) titulo = m[1].trim();
+    m = /^(?:author|autora?)\s*:\s*(.{2,100})$/i.exec(l);
+    if (m && !autor) autor = m[1].trim();
+  }
+  return { titulo, autor };
+}
+
 export function leerTexto(bytes) {
   const texto = descodificar(bytes).replace(/\r\n?/g, '\n').replace(/\f/g, '\n\n');
   const lineas = texto.split('\n');
   let parrafos;
-  if (lineasCortadas(lineas)) parrafos = unirLineas(lineas);
+  if (lineasCortadas(lineas)) parrafos = unirLineas(juntarCabeceras(lineas));
   else parrafos = lineas.map((l) => l.trim()).filter(Boolean);
-  return { bloques: parrafos.map((t) => ({ t, n: 0 })) };
+  const bloques = parrafos.map((t) => (t.startsWith(MARCA) ? { t: t.slice(MARCA.length), n: 0, cabecera: true } : { t, n: 0 }));
+  return Object.assign({ bloques }, datosDeCabecera(lineas));
 }
 
 function sinMarcas(t) {

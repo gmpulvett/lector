@@ -39,6 +39,8 @@ html {
 html.con-mando { scroll-padding-bottom: calc(var(--mando-alto) + 0.4rem); }
 
 body {
+  /* Tirar de la página hacia abajo no la recarga (cortaría la lectura). */
+  overscroll-behavior-y: contain;
   margin: 0;
   background: var(--noche);
   color: var(--papel);

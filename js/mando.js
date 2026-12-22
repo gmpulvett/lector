@@ -1,5 +1,5 @@
 // Lo que hacen los botones de leer: el de la pantalla, el de la barra de abajo y los de los cascos.
-import { lector } from './lector.js';
+import { lector, tituloCorto } from './lector.js';
 import { ajustes } from './ajustes.js';
 import { decir } from './ui.js';
 import { ir } from './navegacion.js';
@@ -44,7 +44,7 @@ export function cambiarDeCapitulo(delta) {
   if (r === 'vuelta') { decir('De vuelta donde estabas.'); return; }
   if (leyendo()) return;   // lo dice la propia voz del libro
   const c = lector.capituloActual();
-  const nombre = lector.capitulos[c] ? lector.capitulos[c].titulo : '';
+  const nombre = lector.capitulos[c] ? tituloCorto(lector.capitulos[c].titulo) : '';
   decir(r === 'principio' ? `Principio de ${nombre}.` : `${nombre}.`);
 }
 

@@ -315,6 +315,8 @@ export function normalizarTexto(texto) {
 
   // Rangos: «páginas 12-15», «1939-1945».
   t = t.replace(/(^|[^\d\-–])(\d{1,4})[-–](\d{1,4})(?![\d\-–])/g, '$1$2 a $3');
+  // Número negativo en mitad de una frase («con -5 grados»). Al principio de un párrafo el guion es raya de diálogo.
+  t = t.replace(/([\p{L},;:]\s)[-−](?=\d)/gu, '$1menos ');
 
   // Números.
   const reNumero = /\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\d)|\d+,\d+|\d+\.\d+|\d+/g;
@@ -358,6 +360,13 @@ export function normalizarTexto(texto) {
   t = t.replace(/\.\.\.(?=\s*[,;:])/g, '');
   t = t.replace(/\.\.\.\s+(?=[\p{Ll}])/gu, ', ');
   t = t.replace(/([?!])\.\.\./g, '$1').replace(/\.\.\./g, '.');
+
+  // Guiones usados como raya (ediciones antiguas y textos pasados a máquina): «-¿Quién duda…?», «-respondió don Quijote-,».
+  // Los guiones de dentro de una palabra («físico-químico») no se tocan.
+  t = t.replace(/(^|\n)\s*--?\s*(?=[¿¡«"“]?\p{L})/gu, '$1—');
+  t = t.replace(/(\s)--?(?=[¿¡«"“]?\p{L})/gu, '$1—');
+  t = t.replace(/([\p{L}.,;:!?»"”])--?(?=[\s.,;:!?]|$)/gu, '$1—');
+  t = t.replace(/\s--?\s/g, ' — ');
 
   // Rayas de diálogo e incisos.
   t = t.replace(/[–―]/g, '—');

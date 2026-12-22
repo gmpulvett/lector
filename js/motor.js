@@ -71,11 +71,24 @@ export class MotorDeVoz {
     this.modelo = null;
     this.info = null;
     this.roto = false;   // el motor ha dado un fallo grave y hay que cargarlo de nuevo
+    this.carga = null;   // promesa de la carga en curso
   }
 
   // Deja lista una voz ya descargada. Devuelve datos de la carga (tiempos, frecuencia).
-  async usar(id, modelo) {
-    if (this.modeloId === id && this.canal) return this.info;
+  // Si esa misma voz ya se está cargando, devuelve la carga en curso en vez de empezar otra.
+  usar(id, modelo) {
+    if (this.modeloId === id && this.canal) {
+      if (this.info) return Promise.resolve(this.info);
+      if (this.carga) return this.carga;
+    }
+    const carga = this.cargar(id, modelo);
+    this.carga = carga;
+    const soltar = () => { if (this.carga === carga) this.carga = null; };
+    carga.then(soltar, soltar);
+    return carga;
+  }
+
+  async cargar(id, modelo) {
     this.cerrarMotor();
     const t0 = performance.now();
     this.roto = false;
@@ -88,12 +101,13 @@ export class MotorDeVoz {
       const tMotor = performance.now();
       const r = await canal.pedir({ tipo: 'cargar', modelo });
       if (modelo.familia !== 'supertonic') await this.prepararFonemas();
-      this.info = {
+      const info = {
         frecuencia: r.frecuencia, hablantes: r.hablantes,
         msMotor: Math.round(tMotor - t0), msLeer: r.msLeer, msCrear: r.msCrear,
         msTotal: Math.round(performance.now() - t0), memoria: r.memoria,
       };
-      return this.info;
+      if (this.canal === canal) this.info = info;
+      return info;
     } catch (e) {
       if (this.canal === canal) this.cerrarMotor();
       throw e;

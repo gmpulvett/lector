@@ -193,7 +193,7 @@ export async function pantallaAyuda(caja) {
 
   if (!desdeElIcono()) {
     caja.append(titulo2('Tenerla como una aplicación más'));
-    if (ES_APPLE) caja.append(parrafo('Abre esta página con Safari, pulsa Compartir y elige «Añadir a pantalla de inicio».'));
+    if (ES_APPLE) caja.append(parrafo('Abre esta página con Safari, pulsa Compartir y elige «Añadir a pantalla de inicio». Úsala siempre desde ese icono: los libros y las voces se guardan ahí, aparte de Safari, y el teléfono no los borra por falta de uso.'));
     else if (instalacion.evento) {
       caja.append(boton('Instalar la aplicación', async () => {
         const ev = instalacion.evento;

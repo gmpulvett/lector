@@ -27,6 +27,9 @@ const RE_CAPITULO = new RegExp('^(?:cap[ií]tulo|chapter|parte|libro|secci[oó]n
   NUMERALES + '(?![\\p{L}\\p{N}])', 'iu');
 const RE_SUELTOS = /^(?:pr[oó]logo|ep[ií]logo|introducci[oó]n|prefacio|pre[aá]mbulo|agradecimientos|ap[eé]ndices?|dedicatoria|conclusi[oó]n|conclusiones|nota del autor|nota de la autora|nota del editor|nota preliminar|notas|bibliograf[ií]a|glosario|sobre el autor|sobre la autora|[ií]ndice|contenido|sumario|presentaci[oó]n|advertencia|eplogue|prologue|introduction|preface|foreword|acknowledg[e]?ments)(?![\p{L}\p{N}])/iu;
 
+// ¿Empieza como el título de un capítulo («Capítulo 3», «Parte segunda», «Canto IV»)?
+export const empiezaComoCapitulo = (t) => RE_CAPITULO.test(String(t || '').trim());
+
 // ¿Parece el título de un capítulo, a juzgar solo por lo que dice?
 export function esTituloPorTexto(t) {
   const s = t.trim();
@@ -99,7 +102,9 @@ const numeroDe = (s) => (/^\d{1,3}\.?$/.test(s.trim()) ? Number(s.trim().replace
 // Marca como título los párrafos que lo parecen, cuando el archivo no trae títulos propios.
 function marcarPorTexto(bloques) {
   let marcados = 0;
-  for (const b of bloques) if (b.n === 0 && esTituloPorTexto(b.t)) { b.n = 1; marcados++; }
+  // cabecera: el lector del formato ha visto, por cómo está puesto en la página, que es un título de capítulo
+  // (aunque sea largo u ocupe varias líneas).
+  for (const b of bloques) if (b.n === 0 && (b.cabecera || esTituloPorTexto(b.t))) { b.n = 1; marcados++; }
   if (marcados >= 2) return marcados;
   for (const b of bloques) if (b.porTexto) b.n = 0;
   // Números solos y seguidos (1, 2, 3...): capítulos sin nombre.
@@ -144,7 +149,7 @@ const ROMANO = /^m{0,3}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})$/;
 
 function tituloLegible(t) {
   let s = t.replace(/\s*\n\s*/g, '. ').replace(/\s{2,}/g, ' ').trim();
-  if (s.length > 120) s = s.slice(0, 117).replace(/\s+\S*$/, '') + '…';
+  if (s.length > 300) s = s.slice(0, 297).replace(/\s+\S*$/, '') + '…';
   // «CAPÍTULO PRIMERO» -> «Capítulo primero»: en mayúsculas algunas voces lo deletrean.
   const letras = s.replace(/[^\p{L}]/gu, '');
   if (letras.length > 3 && letras === letras.toUpperCase() && letras !== letras.toLowerCase() && !/^[IVXLC]+\.?$/.test(s)) {
@@ -162,7 +167,7 @@ export function montarCapitulos(bloques, { tituloLibro = '' } = {}) {
   for (const b of bloques) {
     const t = limpiar(b.t);
     if (!t || !tieneLetras(t)) continue;
-    limpios.push({ t, n: b.n || 0 });
+    limpios.push({ t, n: b.n || 0, cabecera: !!b.cabecera });
   }
   if (!limpios.length) return [];
 

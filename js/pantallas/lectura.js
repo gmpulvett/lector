@@ -2,7 +2,7 @@
 import { el, boton, parrafo, titulo2, campoLista, campoTexto, decir, decirLuego, enfocar, detallar, renombrar, ponerTexto, porCiento, megas, haceCuanto } from '../ui.js';
 import { ir, volver, irAlInicio } from '../navegacion.js';
 import * as Libros from '../libros.js';
-import { lector, duracionHablada } from '../lector.js';
+import { lector, duracionHablada, tituloCorto } from '../lector.js';
 import { ajustes, VELOCIDADES, nombreDeVelocidad } from '../ajustes.js';
 import { voces, vozElegida } from '../voces.js';
 import { etiquetaDePausa, pulsarReproducir, saltarSegundos, cambiarDeCapitulo, leerDesde, faltaVoz } from '../mando.js';
@@ -31,7 +31,7 @@ function textoDeEstado() {
   const t = lector.tiempoRestante();
   const partes = [];
   if (lector.libro.terminado && lector.unidad === 0) partes.push('Libro terminado. Si lo reproduces, empieza otra vez por el principio.');
-  if (n > 1 && lector.capitulos[c]) partes.push(`${lector.capitulos[c].titulo}, ${c + 1} de ${n}.`);
+  if (n > 1 && lector.capitulos[c]) partes.push(`${tituloCorto(lector.capitulos[c].titulo)}, ${c + 1} de ${n}.`);
   partes.push(`${porCiento(lector.avance())} del libro.`);
   partes.push(n > 1 ? `Quedan ${duracionHablada(t.libro)}; de este capítulo, ${duracionHablada(t.capitulo)}.` : `Quedan ${duracionHablada(t.libro)}.`);
   return partes.join(' ');
@@ -130,7 +130,7 @@ export async function pantallaMarcadores(caja, { params: [id] }) {
     vacio.hidden = marcadores.length > 0;
     lista.replaceChildren();
     marcadores.forEach((m, n) => {
-      const capitulo = lector.plan.partes > 1 && lector.capitulos[m.c] ? lector.capitulos[m.c].titulo + '.' : '';
+      const capitulo = lector.plan.partes > 1 && lector.capitulos[m.c] ? tituloCorto(lector.capitulos[m.c].titulo) + '.' : '';
       const bBorrar = boton('Borrar este marcador', async () => {
         await lector.borrarMarcador(m.id);
         pintar();
@@ -177,7 +177,7 @@ export async function pantallaBuscar(caja, { params: [id] }) {
     resultados.forEach((r, n) => {
       const b = el('button', { type: 'button', class: 'fila', id: 'bus-res-' + n },
         el('span', { class: 'nombre' }, `…${r.antes}`, el('b', { text: r.hallado }), `${r.despues}…`),
-        el('span', { class: 'sub', text: lector.plan.partes > 1 ? ` ${r.capitulo}.` : '' }));
+        el('span', { class: 'sub', text: lector.plan.partes > 1 ? ` ${tituloCorto(r.capitulo)}.` : '' }));
       b.addEventListener('click', () => { busqueda.elegido = n; if (leerDesde(r.u)) volver({ foco: 'l-pausa' }); });
       lista.append(b);
     });

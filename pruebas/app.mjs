@@ -40,6 +40,14 @@ bien(/Abrir El faro de los libros/.test(texto) && /9 capítulos/.test(texto), `e
 bien(!(await t.visible('#an-parar')) && await t.visible('#an-mas'), 'al terminar se puede añadir más');
 await t.captura('02-anadido');
 
+seccion('El mismo archivo otra vez');
+await t.elegir('libro.epub');
+await t.hasta(() => window.__lector.importador.resultados.length === 1 && window.__lector.importador.resultados[0].repetido && !window.__lector.importador.activo);
+await espera(900);
+texto = await t.texto('#an-resultados');
+bien(/Ya estaba en la biblioteca/.test(texto) && !/Añadido\./.test(texto), `no se duplica: «${texto.replace(/\n/g, ' ')}»`);
+bien((await L(async () => { const m = await import('./js/libros.js'); return (await m.listarLibros()).length; })) === 1, 'sigue habiendo un solo libro');
+
 seccion('Añadir varios a la vez, con uno que no vale');
 await p.setInputFiles('#archivos', [
   { name: 'Novela corta.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: (await import('node:fs')).readFileSync(new URL('./libros/libro-sin-estilos.docx', import.meta.url)) },
@@ -111,9 +119,9 @@ bien(/Claude, mujer, México/.test(await t.texto('#l-voz')), 'la pantalla del li
 await t.tocar('#l-pausa');
 bien(await t.hastaModo('leyendo'), 'Reproducir empieza a leer');
 bien((await t.texto('#l-pausa')).trim() === 'Pausa', 'el botón pasa a llamarse Pausa');
-await espera(4000);
+const avanza = await t.hasta(() => window.__lector.lector.reproductor.datos.bloquesOidos >= 2, null, 20000);
 e = await t.estado();
-bien(e.suena && e.clase === 'bloque' && e.t > 0.5, 'el sonido avanza');
+bien(avanza && e.suena && e.clase === 'bloque', 'el sonido avanza: se oyen los trozos uno tras otro');
 const u1 = e.unidad;
 await trasSonido();
 await t.tocar('#l-pausa');

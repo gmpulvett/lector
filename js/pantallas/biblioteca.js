@@ -2,12 +2,13 @@
 import { $, el, boton, parrafo, titulo2, campoTexto, decir, enfocar, detallar, renombrar, ponerTexto, porCiento, cuantos, haceCuanto } from '../ui.js';
 import { ir, irAlInicio, repintar, volver, rutaActual } from '../navegacion.js';
 import * as Libros from '../libros.js';
-import { lector, duracionHablada } from '../lector.js';
+import { lector, duracionHablada, tituloCorto } from '../lector.js';
 import { ajustes } from '../ajustes.js';
 import { voces, vozLista } from '../voces.js';
 import { seguirLeyendo } from '../mando.js';
 import { cuentoDeEjemplo } from '../cuento.js';
 import { ACEPTA } from '../importar.js';
+import { ES_APPLE, desdeElIcono } from '../plataforma.js';
 import {
   importador, escucharImportador, anadirArchivos, pararDeAnadir, cargarTrabajos, continuarTrabajo, descartarTrabajo,
   textoDeResultado, duracionDeLetras, resumenDeLaTanda,
@@ -62,7 +63,7 @@ function detalleDeLibro(l) {
 function puntoDe(l) {
   const partes = [];
   const c = lector.libro && lector.libro.id === l.id && lector.plan ? lector.capituloActual() : (l.pos && l.pos.c) || 0;
-  if (l.capitulos && l.capitulos.length > 1 && l.capitulos[c]) partes.push(`${l.capitulos[c].titulo}.`);
+  if (l.capitulos && l.capitulos.length > 1 && l.capitulos[c]) partes.push(`${tituloCorto(l.capitulos[c].titulo)}.`);
   partes.push(`${porCiento(avanceDe(l))}. Quedan ${restanteDe(l)}.`);
   return partes.join(' ');
 }
@@ -106,6 +107,12 @@ export async function pantallaBiblioteca(caja) {
   }
 
   const vacia = !todos.length;
+  // En iPhone y iPad, lo que se guarda desde Safari no pasa a la aplicación instalada, y Safari puede borrarlo
+  // si pasa un tiempo sin usarse: se avisa antes de empezar a llenar la biblioteca (y, después, al final).
+  const consejo = ES_APPLE && !desdeElIcono()
+    ? parrafo('Consejo: antes de añadir libros, pon esta aplicación en la pantalla de inicio y úsala siempre desde su icono. En Safari, pulsa Compartir y elige «Añadir a pantalla de inicio». Así el teléfono no borra tus libros ni tus voces.', 'detalle', 'bib-consejo')
+    : null;
+  if (consejo && vacia) caja.append(consejo);
   caja.append(boton('Añadir libro', elegirArchivos, { id: 'bib-anadir', clase: vacia ? 'principal' : '', detalle: vacia ? 'Uno o varios archivos: PDF, EPUB, Word, texto y otros.' : '' }));
 
   // Lo que se está añadiendo ahora y los reconocimientos que quedaron a medias.
@@ -141,6 +148,8 @@ export async function pantallaBiblioteca(caja) {
     }
     caja.append(boton('Libros terminados', () => ir('/terminados'), { id: 'bib-terminados', clase: 'discreto', detalle: terminados ? cuantos(terminados, 'libro', 'libros') + '.' : 'Ninguno todavía.' }));
   }
+
+  if (consejo && !vacia) caja.append(consejo);
 
   // Si se añade un libro mientras se mira la biblioteca, se vuelve a pintar con él.
   const quitar = escucharImportador((que) => {
@@ -215,7 +224,7 @@ export async function pantallaAnadir(caja) {
     if (pintados < 0) { resultados.replaceChildren(); pintados = 0; }
     for (; pintados < tanda.length; pintados++) {
       const r = tanda[pintados];
-      if (r.bien) resultados.append(boton(`Abrir ${r.titulo}`, () => ir('/libro/' + r.id), { clase: 'fila', id: 'an-libro-' + r.id, detalle: 'Añadido. ' + textoDeResultado(r) }));
+      if (r.bien) resultados.append(boton(`Abrir ${r.titulo}`, () => ir('/libro/' + r.id), { clase: 'fila', id: 'an-libro-' + r.id + (r.repetido ? '-' + pintados : ''), detalle: (r.repetido ? '' : 'Añadido. ') + textoDeResultado(r) }));
       else resultados.append(el('p', { class: 'aviso', tabindex: '-1', id: 'an-fallo-' + pintados, text: `${r.nombre}: ${r.mensaje}` }));
     }
   };

@@ -94,6 +94,8 @@ export async function descartarTrabajo(id) {
 
 // ---------- Añadir ----------
 
+const MAXIMO = 600e6;   // más que esto no cabe en la memoria de un teléfono
+
 export function anadirArchivos(archivos) {
   const lista = Array.from(archivos || []);
   if (!lista.length) return;
@@ -166,6 +168,12 @@ async function procesarUno(item) {
   let dicho = 0;
   const lento = setTimeout(() => { if (!actual.reconoce) decirSiCalla(`Leyendo ${nombre}.`); }, 1800);
   try {
+    if (archivo.size > MAXIMO) { const e = new Error(`El archivo es demasiado grande (${Math.round(archivo.size / 1e6)} megas).`); e.legible = true; throw e; }
+    // El mismo archivo otra vez (mismo nombre y tamaño): no se duplica; se ofrece abrir el que ya está.
+    if (!item.trabajo) {
+      const ya = (await Libros.listarLibros()).find((l) => l.nombreArchivo && l.nombreArchivo === nombre && l.bytes === archivo.size);
+      if (ya) return { nombre, bien: true, repetido: true, id: ya.id, titulo: ya.titulo, capitulos: ya.capitulos.length, letras: ya.letras, avisos: [] };
+    }
     const guardadas = item.trabajo ? await Libros.leerPaginasDeTrabajo(id) : null;
     if (guardadas) reconocidas = Object.keys(guardadas).length;
     const leido = await leerArchivo(archivo, {
@@ -177,6 +185,7 @@ async function procesarUno(item) {
           porReconocer = p.total;
           dicho = Math.floor((10 * p.hechas) / Math.max(1, p.total));
           pedirCandado();
+          lector.descansar('se va a reconocer un libro');   // deja memoria libre para el reconocedor, si no se está leyendo
           lector.mantenerDespierto().then((si) => { actual.despierto = si; avisar(); });
           const faltan = p.total - p.hechas;
           decirSiCalla(`Es un libro escaneado. Hay que reconocer el texto de ${cuantos(faltan, 'página', 'páginas')} y puede tardar varios minutos.`);
@@ -224,7 +233,7 @@ async function procesarUno(item) {
 
 export function textoDeResultado(r) {
   if (!r.bien) return `${r.nombre}: ${r.mensaje}`;
-  return `${cuantos(r.capitulos, 'capítulo', 'capítulos')}, ${duracionDeLetras(r.letras)}.${r.avisos.length ? ' ' + r.avisos.join(' ') : ''}`;
+  return `${r.repetido ? 'Ya estaba en la biblioteca. ' : ''}${cuantos(r.capitulos, 'capítulo', 'capítulos')}, ${duracionDeLetras(r.letras)}.${r.avisos.length ? ' ' + r.avisos.join(' ') : ''}`;
 }
 
 async function procesar() {
@@ -257,12 +266,15 @@ export function resumenDeLaTanda() {
   if (!res.length) return '';
   if (res.length === 1) {
     const r = res[0];
+    if (r.repetido) return `${r.titulo} ya estaba en la biblioteca.`;
     return r.bien ? `Añadido ${r.titulo}: ${textoDeResultado(r)}` : `No se ha añadido ${r.nombre}. ${r.mensaje}`;
   }
-  const bien = res.filter((r) => r.bien).length;
-  const mal = res.length - bien;
+  const repetidos = res.filter((r) => r.repetido).length;
+  const bien = res.filter((r) => r.bien).length - repetidos;
+  const mal = res.length - bien - repetidos;
   const partes = [];
   if (bien) partes.push(bien === 1 ? '1 libro añadido' : `${bien} libros añadidos`);
+  if (repetidos) partes.push(repetidos === 1 ? '1 ya estaba' : `${repetidos} ya estaban`);
   if (mal) partes.push(mal === 1 ? '1 archivo no se ha añadido' : `${mal} archivos no se han añadido`);
   return partes.join('. ') + '.';
 }

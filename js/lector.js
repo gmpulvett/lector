@@ -25,6 +25,17 @@ export function duracionHablada(segundos) {
   return `${horas} y ${m === 1 ? '1 minuto' : m + ' minutos'}`;
 }
 
+// Nombre de un capítulo para decirlo de pasada (estado, pantalla de bloqueo): si el título es muy largo
+// («Capítulo LXXIII. De los agüeros que tuvo don Quijote al entrar de su aldea, con otros sucesos…»),
+// basta su principio («Capítulo LXXIII»).
+export function tituloCorto(titulo) {
+  const s = String(titulo || '').trim();
+  if (s.length <= 60) return s;
+  const m = /^(.{4,45}?)[.:]\s/.exec(s);
+  if (m) return m[1];
+  return s.slice(0, 57).replace(/\s+\S*$/, '') + '…';
+}
+
 const sinTildes = (t) => t.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 
 class Lector {
@@ -51,6 +62,8 @@ class Lector {
     this.relojGuardar = null;
     this.bloquesMedidos = 0;
     this.recargas = 0;
+    this.modoVisto = 'parado';
+    this.relojDescanso = null;
   }
 
   // audio: el elemento <audio> de la página. decir(texto): aviso para el lector de pantalla.
@@ -58,7 +71,7 @@ class Lector {
     this.decir = decir;
     this.reproductor = new Reproductor({
       audio,
-      alCambiar: () => this.emitir(),
+      alCambiar: () => this.alCambiarElReproductor(),
       alAvanzar: (u) => this.alAvanzar(u),
       alFinDeParte: () => this.alFinDeParte(),
       alTerminar: () => this.alTerminar(),
@@ -66,6 +79,30 @@ class Lector {
     });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.guardarYa(); });
     window.addEventListener('pagehide', () => this.guardarYa());
+  }
+
+  // ---------- Descanso del motor de voz ----------
+  // El motor ocupa mucha memoria. Se suelta cuando no hace falta: en una pausa larga (así es menos fácil que
+  // el teléfono cierre la aplicación mientras descansa) y tras un rato sin leer. Al seguir se carga solo.
+
+  alCambiarElReproductor() {
+    const modo = this.reproductor.modo;
+    if (modo !== this.modoVisto) {
+      this.modoVisto = modo;
+      clearTimeout(this.relojDescanso);
+      if (modo === 'dormido') { if (!this.muestra) this.guardarYa(); this.descansar('pausa larga'); }
+      else if (modo === 'parado' || modo === 'fin') this.relojDescanso = setTimeout(() => this.descansar('un minuto sin leer'), 60000);
+    }
+    this.emitir();
+  }
+
+  descansar(motivo) {
+    if (this.preparando || this.muestra || this.leerAlAbrir) return;
+    const m = this.reproductor.modo;
+    if (m === 'leyendo' || m === 'esperando' || m === 'pausado') return;
+    if (!this.motor.canal && !this.motor.fonemas) return;
+    this.motor.cerrar();
+    anotar('voz', `motor de voz soltado (${motivo})`);
   }
 
   // ---------- Avisos a la pantalla ----------
@@ -134,7 +171,7 @@ class Lector {
 
   planificar() {
     const plan = planificarLibro(this.capitulos, { diccionario: compilarDiccionario(ajustes.pronunciaciones) });
-    plan.titulos = this.capitulos.map((c) => c.titulo);
+    plan.titulos = this.capitulos.map((c) => tituloCorto(c.titulo));   // lo que se ve en la pantalla de bloqueo
     plan.titulo = this.libro.titulo;
     plan.autor = this.libro.autor || '';
     this.plan = plan;
@@ -266,7 +303,9 @@ class Lector {
     const esSupertonic = v.grupo === 'supertonic';
     let nivel = 0;
     const ultimas = [];
-    const pedir = (texto, velocidad) => {
+    const pedir = async (texto, velocidad) => {
+      // El motor se suelta en las pausas largas: si no está, se carga antes de seguir.
+      if (this.motor.modeloId !== v.modelo || !this.motor.canal) await this.motor.usar(v.modelo, voces.modelos[v.modelo]);
       const trabajo = this.motor.sintetizar(texto, { sid: v.sid, velocidad, pasos: PASOS_SUPERTONIC[nivel] });
       let reloj = null;
       const plazo = new Promise((ok, mal) => { reloj = setTimeout(() => mal(new Error('la voz no responde')), PLAZO_DE_FRASE); });
@@ -276,6 +315,7 @@ class Lector {
       let r;
       try {
         r = await pedir(texto, velocidad);
+        this.recargas = 0;
       } catch (e) {
         if (e && e.cancelado) throw e;
         const colgada = /no responde/.test((e && e.message) || '');
@@ -353,6 +393,8 @@ class Lector {
   }
 
   pausar() {
+    // Si el libro aún se estaba abriendo para leerlo, ya no se lee al abrirse.
+    if (this.leerAlAbrir) { this.leerAlAbrir = null; this.soltar(); return; }
     if (this.preparando) { this.turno++; this.preparando = false; this.reproductor.soltarFondo(); this.emitir(); return; }
     if (!this.suena()) return;
     this.reproductor.pausar();

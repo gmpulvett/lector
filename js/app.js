@@ -112,16 +112,17 @@ function prepararCascos() {
     },
     previoustrack: () => pista(-1),
     nexttrack: () => pista(1),
-    seekbackward: () => lector.saltar(-ajustes.salto),
-    seekforward: () => lector.saltar(ajustes.salto),
+    // Los botones de salto de la pantalla de bloqueo dicen ellos mismos cuántos segundos saltan: se respeta.
+    seekbackward: (d) => lector.saltar(-((d && d.seekOffset) || ajustes.salto)),
+    seekforward: (d) => lector.saltar((d && d.seekOffset) || ajustes.salto),
     stop: () => { if (lector.muestra) lector.callarMuestra(); else lector.detener(); },
   };
   const puestas = [];
   for (const [nombre, hacer] of Object.entries(acciones)) {
     try {
-      navigator.mediaSession.setActionHandler(nombre, () => {
-        anotar('boton', `cascos o pantalla de bloqueo: ${nombre} (estábamos en «${lector.modo()}»)`);
-        hacer();
+      navigator.mediaSession.setActionHandler(nombre, (d) => {
+        anotar('boton', `cascos o pantalla de bloqueo: ${nombre}${d && d.seekOffset ? ' ' + d.seekOffset : ''} (estábamos en «${lector.modo()}»)`);
+        hacer(d);
       });
       puestas.push(nombre);
     } catch (e) { /* acción no admitida en este teléfono */ }
