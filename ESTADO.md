@@ -1,6 +1,6 @@
 # Estado del Lector (para retomar el trabajo)
 
-Actualizado el 23/12/2026 de madrugada. **Publicada: la versión 3 (la aplicación completa de la versión 2 más la pausa sin límite de tiempo). Preparada y SIN PUBLICAR: la versión 4, que solo corrige un texto (el aviso «Se elige una sola vez» de la voz se entendía como un límite; la voz se cambia cuando se quiera). Está en `main`; en `gh-pages`, que es lo que se usa, sigue la 3 hasta que Daniel diga que sí.** Hecha, auditada y probada en simulador (iPhone, iPad, Android y tabletas). Lo que solo se puede comprobar en un teléfono de verdad está en «Sin comprobar en un aparato real».
+Actualizado el 23/12/2026 de madrugada. **Publicada la versión 4: la aplicación completa (versión 2), la pausa sin límite de tiempo (versión 3) y un texto corregido (versión 4: el aviso «Se elige una sola vez» de la voz se entendía como un límite; la voz se cambia cuando se quiera). Daniel pidió publicarla el 23/12/2026 a las 00:48.** Hecha, auditada y probada en simulador (iPhone, iPad, Android y tabletas). Lo que solo se puede comprobar en un teléfono de verdad está en «Sin comprobar en un aparato real».
 
 ## Qué pidió Daniel
 
