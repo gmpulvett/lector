@@ -9,6 +9,13 @@
   Solo lo usan las voces Piper. Mientras forme parte de la aplicación, quien la comparta debe ofrecer el código
   (este repositorio es público, así que se cumple).
 
+- **pdf.js 4.10.38** (lectura de PDF, carpeta `lib/pdfjs/`). Mozilla. Apache-2.0. https://github.com/mozilla/pdf.js
+  Los archivos son los de la distribución oficial (`pdfjs-dist`, versión «legacy»), con la extensión cambiada de `.mjs` a `.js`.
+- **Tesseract.js 7.0.0 y tesseract.js-core 6.1.2** (reconocimiento de texto de páginas escaneadas, carpeta `lib/tesseract/`).
+  Apache-2.0. https://github.com/naptha/tesseract.js y https://github.com/naptha/tesseract.js-core
+  Datos del idioma español (`spa.traineddata`, variante «best_int») del paquete `@tesseract.js-data/spa` (https://github.com/naptha/tessdata), Apache-2.0.
+- **fflate 0.8.4** (descompresión de EPUB, docx y ODT, carpeta `lib/fflate/`). MIT. https://github.com/101arrowz/fflate
+
 ## Voces
 
 - **Supertonic 3** (diez voces). Supertone Inc., https://huggingface.co/Supertone/supertonic-3 (versión de 8 bits preparada por sherpa-onnx). Licencia OpenRAIL-M: uso libre, también comercial, con restricciones de uso dañino; hay que conservar la licencia al redistribuir.

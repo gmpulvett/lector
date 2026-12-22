@@ -95,16 +95,31 @@ try {
   await t.ir();
   bien(await t.hasta(() => window.__lector && window.__lector.VERSION === 4, null, 20000), 'y se usa la próxima vez que se abre');
 
+  // Botón «Buscar versión nueva» de la Ayuda.
+  await p.evaluate(() => window.__lector.ir('/ayuda'));
+  await t.hastaRuta('/ayuda');
+  await t.tocar('#ay-version-nueva');
+  bien(await t.hasta(() => window.__lector.ultimosAvisos.some((a) => /Ya tienes la última versión, la 4/.test(a)), null, 15000), '«Buscar versión nueva», sin nada nuevo, lo dice');
+  cambiarVersion(sitio, 5);
+  await t.tocar('#ay-version-nueva');
+  bien(await t.hasta(() => window.__lector && window.__lector.VERSION === 5, null, 60000), 'y, si la hay, la descarga y la aplicación se abre sola con ella');
+  e = await hastaGuardada(p, 'lector-5');
+  bien(!!e, 'que queda guardada');
+
   // Una actualización rota (falta un archivo) no debe estropear la que ya funciona.
   seccion('Actualización a medias');
-  cambiarVersion(sitio, 5);
+  cambiarVersion(sitio, 6);
   unlinkSync(sitio + '/js/mando.js');
   await t.ir();
   await espera(8000);
   await t.contexto.setOffline(true);
   await t.ir();
   e = await t.estado();
-  bien(e.titulo === 'Biblioteca' && (await p.evaluate(() => window.__lector.VERSION)) === 4, 'si la versión nueva no se puede bajar entera, sigue funcionando la anterior, también sin conexión');
+  bien(e.titulo === 'Biblioteca' && (await p.evaluate(() => window.__lector.VERSION)) === 5, 'si la versión nueva no se puede bajar entera, sigue funcionando la anterior, también sin conexión');
+  await p.evaluate(() => window.__lector.ir('/ayuda'));
+  await t.hastaRuta('/ayuda');
+  await t.tocar('#ay-version-nueva');
+  bien(await t.hasta(() => window.__lector.ultimosAvisos.some((a) => /No hay conexión/.test(a)), null, 10000), 'sin conexión, «Buscar versión nueva» lo dice');
   await t.contexto.setOffline(false);
   bien(t.errores.length === 0, t.errores.length ? 'errores:\n      ' + t.errores.join('\n      ') : 'ningún error en la consola');
   await t.cerrar();

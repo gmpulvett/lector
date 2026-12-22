@@ -25,6 +25,12 @@ export function duracionHablada(segundos) {
   return `${horas} y ${m === 1 ? '1 minuto' : m + ' minutos'}`;
 }
 
+// «Queda 1 minuto», «Quedan 3 horas y 10 minutos».
+export function quedan(segundos) {
+  const d = duracionHablada(segundos);
+  return (/^(?:menos de un minuto|1 minuto|1 hora)$/.test(d) ? 'Queda ' : 'Quedan ') + d;
+}
+
 // Nombre de un capítulo para decirlo de pasada (estado, pantalla de bloqueo): si el título es muy largo
 // («Capítulo LXXIII. De los agüeros que tuvo don Quijote al entrar de su aldea, con otros sucesos…»),
 // basta su principio («Capítulo LXXIII»).

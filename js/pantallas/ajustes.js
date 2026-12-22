@@ -8,7 +8,7 @@ import { voces, vozElegida, vozLista } from '../voces.js';
 import { faltaVoz } from '../mando.js';
 import { elegirArchivos } from './biblioteca.js';
 import { espacio } from '../almacen.js';
-import { estadoSinConexion } from '../servicio.js';
+import { estadoSinConexion, buscarVersionNueva } from '../servicio.js';
 import { ES_APPLE, desdeElIcono, instalacion } from '../plataforma.js';
 import { anotar, guardarYa, lineasDelRegistro } from '../informe.js';
 import { VERSION } from '../version.js';
@@ -218,6 +218,14 @@ export async function pantallaAyuda(caja) {
     boton('Compartir el informe', compartir, { id: 'ay-compartir' }),
     boton('Copiar el informe', async () => decir((await copiar(await construirInforme())) ? 'Informe copiado.' : 'No se ha podido copiar el informe.'), { id: 'ay-copiar', clase: 'discreto' }),
     titulo2('Acerca de'),
+    boton('Buscar versión nueva', async () => {
+      decir('Buscando.');
+      const r = await buscarVersionNueva();
+      if (r === 'al-dia') decir(`Ya tienes la última versión, la ${VERSION}.`);
+      else if (r === 'sin-conexion') decir('No hay conexión. Prueba cuando la tengas.');
+      else if (r === 'sin-servicio') decir('Este navegador no guarda la aplicación, así que siempre abre la última versión.');
+      else decir('No se ha podido descargar la versión nueva. Prueba más tarde.');
+    }, { id: 'ay-version-nueva', clase: 'discreto', detalle: 'Si la hay, se descarga y la aplicación se abre de nuevo sola.' }),
     parrafo(`Lector, versión ${VERSION}. Voces Supertonic 3 y Piper, con el motor sherpa-onnx. Lectura de archivos con pdf.js, Tesseract y fflate. La voz Miro solo se puede usar sin fines comerciales.`, 'detalle', 'ay-version'),
   );
   return { titulo: 'Ayuda', foco: caja.querySelector('h2') };

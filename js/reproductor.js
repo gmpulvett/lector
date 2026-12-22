@@ -135,15 +135,17 @@ export class Reproductor {
         // Avanza de verdad cuando el reloj del sonido se mueve con la misma fuente puesta.
         if (a.src !== fuente) { fuente = a.src; desde = a.currentTime; }
         const anda = !a.paused && a.currentTime > desde + 0.04;
-        if (!anda && pasa <= 3000) { setTimeout(mirar, 40); return; }
+        // Si entretanto se ha soltado el sonido (un error, una cancelación), ya no hay arranque que esperar.
+        const suelto = this.clase === 'nada';
+        if (!anda && !suelto && pasa <= 3000) { setTimeout(mirar, 40); return; }
         if (anda) this.ultimoAvance = performance.now();
         // Un respiro más: cuando el reloj ya anda, al iPhone aún le queda terminar el cambio de modo.
         setTimeout(() => {
           const ms = Math.round(performance.now() - t0);
           this.enArranque = null;
-          anotar('audio', `arranque del sonido: ${ms} ms${anda ? '' : ' (sin confirmar que suene)'}`);
+          anotar('audio', `arranque del sonido: ${ms} ms${anda ? '' : suelto ? ' (se soltó antes de sonar)' : ' (sin confirmar que suene)'}`);
           ok(ms);
-        }, pasa > 250 ? 350 : 60);
+        }, suelto ? 0 : pasa > 250 ? 350 : 60);
       };
       setTimeout(mirar, 40);
     });

@@ -2,7 +2,7 @@
 import { el, boton, parrafo, titulo2, campoLista, campoTexto, decir, decirLuego, enfocar, detallar, renombrar, ponerTexto, porCiento, megas, haceCuanto } from '../ui.js';
 import { ir, volver, irAlInicio } from '../navegacion.js';
 import * as Libros from '../libros.js';
-import { lector, duracionHablada, tituloCorto } from '../lector.js';
+import { lector, duracionHablada, tituloCorto, quedan } from '../lector.js';
 import { ajustes, VELOCIDADES, nombreDeVelocidad } from '../ajustes.js';
 import { voces, vozElegida } from '../voces.js';
 import { etiquetaDePausa, pulsarReproducir, saltarSegundos, cambiarDeCapitulo, leerDesde, faltaVoz } from '../mando.js';
@@ -33,7 +33,7 @@ function textoDeEstado() {
   if (lector.libro.terminado && lector.unidad === 0) partes.push('Libro terminado. Si lo reproduces, empieza otra vez por el principio.');
   if (n > 1 && lector.capitulos[c]) partes.push(`${tituloCorto(lector.capitulos[c].titulo)}, ${c + 1} de ${n}.`);
   partes.push(`${porCiento(lector.avance())} del libro.`);
-  partes.push(n > 1 ? `Quedan ${duracionHablada(t.libro)}; de este capítulo, ${duracionHablada(t.capitulo)}.` : `Quedan ${duracionHablada(t.libro)}.`);
+  partes.push(n > 1 ? `${quedan(t.libro)}; de este capítulo, ${duracionHablada(t.capitulo)}.` : `${quedan(t.libro)}.`);
   return partes.join(' ');
 }
 

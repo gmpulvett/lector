@@ -1,6 +1,8 @@
 // Servicio que guarda la aplicación en el teléfono para abrirla sin internet, y aviso de versiones nuevas.
 import { anotar, guardarYa } from './informe.js';
 
+let recargaPedida = false;   // el usuario ha pedido la versión nueva: se carga en cuanto esté
+
 // puedeRecargar(): ¿se puede cargar ya la versión nueva sin molestar (nadie ha tocado nada ni se está leyendo)?
 export function registrarServicio({ puedeRecargar }) {
   if (!('serviceWorker' in navigator)) { anotar('sistema', 'este navegador no puede guardar la aplicación para usarla sin internet'); return; }
@@ -9,7 +11,7 @@ export function registrarServicio({ puedeRecargar }) {
   let recargada = false;
   sw.addEventListener('controllerchange', () => {
     if (!habia || recargada) return;   // la primera instalación no cambia nada de lo que ya se ve
-    if (puedeRecargar()) {
+    if (recargaPedida || puedeRecargar()) {
       recargada = true;
       anotar('sistema', 'versión nueva: se recarga la aplicación');
       guardarYa();
@@ -34,5 +36,24 @@ export async function estadoSinConexion() {
     const plazo = setTimeout(() => ok({ lista: false }), 2500);
     canal.port1.onmessage = (ev) => { clearTimeout(plazo); ok(ev.data || { lista: false }); };
     registro.active.postMessage({ tipo: 'estado' }, [canal.port2]);
+  });
+}
+
+// Busca ahora una versión nueva (botón de la Ayuda). Si la hay, la descarga y la aplicación se recarga sola.
+// Devuelve 'al-dia', 'sin-conexion', 'sin-servicio', 'fallo' o 'tarda'; si todo va bien no llega a devolver nada.
+export async function buscarVersionNueva() {
+  if (!('serviceWorker' in navigator)) return 'sin-servicio';
+  const registro = await navigator.serviceWorker.getRegistration();
+  if (!registro) return 'sin-servicio';
+  if (navigator.onLine === false) return 'sin-conexion';
+  try { await registro.update(); } catch (e) { return 'sin-conexion'; }
+  const nuevo = registro.installing || registro.waiting;
+  if (!nuevo) return 'al-dia';
+  recargaPedida = true;
+  return new Promise((ok) => {
+    const plazo = setTimeout(() => { recargaPedida = false; ok('tarda'); }, 120000);
+    nuevo.addEventListener('statechange', () => {
+      if (nuevo.state === 'redundant') { clearTimeout(plazo); recargaPedida = false; ok('fallo'); }
+    });
   });
 }

@@ -1,7 +1,11 @@
 // Prueba de los PDF escaneados dentro de la aplicación: avance, parar, seguir otro día donde se quedó,
 // descartar, y que el reconocimiento espera mientras se escucha un libro.
 // Uso: node pruebas/app-escaneado.mjs [aparato]
+import { readFileSync } from 'node:fs';
 import { abrir, bien, seccion, fin, espera } from './util.mjs';
+
+// El mismo PDF escaneado con otro nombre (con el mismo nombre la aplicación no lo añade dos veces).
+const escaneado = (nombre) => [{ name: nombre, mimeType: 'application/pdf', buffer: readFileSync(new URL('./libros/libro-escaneado.pdf', import.meta.url)) }];
 
 const t = await abrir({ aparato: process.argv[2] || 'iphone' });
 const { p } = t;
@@ -57,7 +61,7 @@ bien(/faro/.test(texto) && /Aurelia Montenegro/.test(texto) && texto.length > 12
 
 seccion('Descartar');
 await t.ir();
-await t.elegir('libro-escaneado.pdf');
+await p.setInputFiles('#archivos', escaneado('otro-escaneado.pdf'));
 await t.hastaRuta('/anadir');
 await t.hasta(() => window.__lector.importador.actual && window.__lector.importador.actual.hechas >= 1, null, 60000);
 await t.tocar('#an-parar');
@@ -80,7 +84,7 @@ await t.hasta(() => !!document.getElementById('l-pausa'));
 await t.tocar('#l-pausa');
 bien(await t.hastaModo('leyendo', 40000), 'se pone un libro a leer');
 await espera(1500);
-await t.elegir('libro-escaneado.pdf');
+await p.setInputFiles('#archivos', escaneado('tercero-escaneado.pdf'));
 bien(await t.hasta(() => !!window.__lector.importador.actual && window.__lector.importador.actual.enEspera, null, 30000), 'el reconocimiento se queda en espera');
 await espera(2500);
 const enEspera = await L(() => ({ fase: window.__lector.importador.actual.fase, hechas: window.__lector.importador.actual.hechas }));

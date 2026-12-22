@@ -77,6 +77,8 @@ function alMostrar(ruta) {
 
 let modoAnterior = 'cerrado';
 let relojPreparando = null;
+let relojLenta = null;
+let avisadaLenta = false;
 
 function alCambiarElLector() {
   pintarMando();
@@ -86,6 +88,20 @@ function alCambiarElLector() {
   modoAnterior = modo;
   clearTimeout(relojPreparando);
   const sonaba = antes === 'leyendo' || antes === 'esperando' || antes === 'preparando';
+  clearTimeout(relojLenta);
+  // La voz no da abasto en este teléfono (ya van varias esperas en mitad de la lectura): se dice una vez,
+  // durante el propio silencio, y se sugiere una voz más ligera.
+  if (modo === 'esperando' && antes === 'leyendo' && !avisadaLenta) {
+    const d = lector.reproductor.datos;
+    if (d.esperas >= 2 && d.esperaTotal >= 8000) {
+      relojLenta = setTimeout(() => {
+        if (lector.modo() !== 'esperando' || avisadaLenta) return;
+        avisadaLenta = true;
+        anotar('voz', 'aviso: la voz va más lenta que la lectura');
+        decir('Esta voz va más lenta que la lectura en este teléfono. Si las esperas se repiten, elige en Voces una más ligera.');
+      }, 2500);
+    }
+  }
   if (modo === 'pausado') decir('En pausa.');
   else if (modo === 'dormido' && sonaba) decir('La lectura se ha parado. Para seguir, toca Continuar.');
   else if ((modo === 'preparando' || modo === 'esperando') && !sonaba) {
@@ -191,8 +207,11 @@ function arrancar() {
   iniciar();
 
   // Versión nueva: si aún no se ha tocado nada, se carga al momento; si no, la próxima vez que se abra.
+  // «Tocar» es cualquier señal de que ya se está usando: un toque, una tecla o mover el lector de pantalla a un botón.
   let tocado = false;
-  document.addEventListener('click', () => { tocado = true; }, { capture: true, once: true });
+  for (const suceso of ['pointerdown', 'touchstart', 'keydown', 'focusin']) {
+    window.addEventListener(suceso, () => { tocado = true; }, { capture: true, once: true, passive: true });
+  }
   registrarServicio({ puedeRecargar: () => !tocado && !lector.libro && !importador.activo });
 }
 

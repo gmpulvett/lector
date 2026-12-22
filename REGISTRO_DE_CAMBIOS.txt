@@ -1,5 +1,39 @@
 REGISTRO DE CAMBIOS DEL LECTOR
 
+Versión 2 (22/12/2026). La aplicación completa.
+- Biblioteca: «Añadir libro» (uno o varios archivos), «Seguir leyendo» con el punto exacto, recientes (10),
+  todos los libros con buscador, libros terminados. El mismo archivo no se duplica.
+- Formatos: PDF con texto y PDF escaneado (reconocimiento en español dentro del teléfono), EPUB 2 y 3, Word (docx),
+  ODT, RTF, FB2, HTML, Markdown y texto (UTF-8, UTF-16 y Windows-1252). Capítulos por el índice del archivo, por
+  sus títulos, por el texto o, si no hay nada, por tamaño. Mensajes claros para lo que no se puede leer.
+- Los PDF escaneados se reconocen página a página y se guardan según avanzan: se pueden parar y seguir otro día.
+- Lectura de libros enteros: reproducir y pausa, atrás y adelante, capítulo anterior y siguiente, lista de capítulos,
+  velocidad (0,7 a 3), temporizador de apagado (minutos o al acabar el capítulo), marcadores, búsqueda sin
+  tildes, tiempo restante del libro y del capítulo. Cada libro recuerda su posición. Al terminar, la voz dice
+  «Fin del libro» y el libro pasa a terminados.
+- Opciones de cada libro: compartir el archivo original, cambiar el nombre, marcar como terminado y eliminar con
+  confirmación.
+- Voces: las 17 de la prueba; la elegida vale para todos los libros; muestra al elegir; se pueden borrar.
+  Ya no se ofrecen las voces del propio teléfono.
+- Corregir cómo se pronuncia una palabra (vale para todos los libros).
+- Barra de lectura en todas las pantallas con un libro abierto. Menú arriba, hecho como una lista ampliable.
+- Ajustes: velocidad, segundos de salto, qué hacen los botones de pista de los cascos (segundos o capítulos) y
+  tamaño de letra.
+- Cascos y pantalla de bloqueo: pausa y continuar, saltos, capítulos; un cambio de capítulo se deshace con el
+  botón contrario durante 20 segundos. En las pausas largas se suelta el motor de voz para ahorrar memoria.
+- Lector de pantalla: cada pantalla lleva el foco a lo primero que se va a pulsar y, al volver, a donde se estaba;
+  los avisos van aparte y se quitan una vez dichos; los botones dicen su nombre y, tras una pausa, su detalle.
+- Servicio sin conexión nuevo: cada versión se baja entera antes de usarse; el motor de voz ya guardado con la
+  versión 1 se aprovecha. Una versión nueva se carga sola si aún no se ha tocado nada; en la Ayuda hay un botón
+  «Buscar versión nueva».
+- Si la voz elegida va más lenta que la lectura en un teléfono, se avisa una vez y se sugiere una más ligera.
+- En un navegador demasiado antiguo para las voces (anterior a iOS 16.4) se dice claramente.
+- Texto para la voz: números romanos, ordinales abreviados, direcciones web, títulos en mayúsculas, rayas de
+  diálogo escritas con guion y números negativos.
+- Auditoría antes de publicar: aplicación entera en iPhone, iPad, Android y tableta simulados; todas las
+  pantallas en ocho aparatos y dos tamaños de letra; lectura larga con la página oculta; uso sin conexión;
+  paso desde la versión 1; un libro real de dos millones de letras.
+
 Versión 1 (22/12/2026). Prueba de voces.
 - Página de prueba con 17 voces locales en español: Supertonic 3 (diez voces, 145 megas) y siete voces Piper
   (Daniela, Claude, Ald, Dave, Sharvard hombre y mujer, Miro). Además lista las voces del propio teléfono.

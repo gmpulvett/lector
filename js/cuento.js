@@ -10,7 +10,7 @@ export function cuentoDeEjemplo() {
     const parrafos = [];
     for (const trozo of parte.texto.split(/\s+(?=—[¿¡\p{Lu}])/u)) {
       if (trozo.startsWith('—')) { parrafos.push(trozo); continue; }
-      const frases = trozo.split(/(?<=[.?!»])\s+(?=[¿¡«\p{Lu}])/u);
+      const frases = trozo.replace(/([.?!»])\s+(?=[¿¡«\p{Lu}])/gu, '$1\u0001').split('\u0001');
       for (let k = 0; k < frases.length; k += 3) parrafos.push(frases.slice(k, k + 3).join(' '));
     }
     return { titulo: TITULOS[i] || `Capítulo ${i + 1}`, parrafos, letras: parrafos.reduce((s, p) => s + p.length, 0) };

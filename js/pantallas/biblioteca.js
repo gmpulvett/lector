@@ -2,7 +2,7 @@
 import { $, el, boton, parrafo, titulo2, campoTexto, decir, enfocar, detallar, renombrar, ponerTexto, porCiento, cuantos, haceCuanto } from '../ui.js';
 import { ir, irAlInicio, repintar, volver, rutaActual } from '../navegacion.js';
 import * as Libros from '../libros.js';
-import { lector, duracionHablada, tituloCorto } from '../lector.js';
+import { lector, tituloCorto, quedan } from '../lector.js';
 import { ajustes } from '../ajustes.js';
 import { voces, vozLista } from '../voces.js';
 import { seguirLeyendo } from '../mando.js';
@@ -45,8 +45,9 @@ export function prepararArchivos() {
 
 const avanceDe = (l) => (lector.libro && lector.libro.id === l.id && lector.plan ? lector.avance() : l.avance || 0);
 
+// «Quedan 2 horas y 10 minutos», a la velocidad y con la voz de ahora.
 function restanteDe(l) {
-  return duracionHablada((1 - avanceDe(l)) * (l.letras || 0) * lector.ritmo() / (ajustes.velocidad || 1));
+  return quedan((1 - avanceDe(l)) * (l.letras || 0) * lector.ritmo() / (ajustes.velocidad || 1));
 }
 
 // Segunda línea del botón de un libro en las listas.
@@ -54,7 +55,7 @@ function detalleDeLibro(l) {
   const partes = [];
   if (l.autor) partes.push(l.autor + '.');
   if (l.terminado) partes.push(`Terminado ${haceCuanto(l.terminado)}.`);
-  else if (avanceDe(l) > 0.004) partes.push(`${porCiento(avanceDe(l))}. Quedan ${restanteDe(l)}.`);
+  else if (avanceDe(l) > 0.004) partes.push(`${porCiento(avanceDe(l))}. ${restanteDe(l)}.`);
   else partes.push(`Sin empezar. ${duracionDeLetras(l.letras || 0)}.`);
   return partes.join(' ');
 }
@@ -64,7 +65,7 @@ function puntoDe(l) {
   const partes = [];
   const c = lector.libro && lector.libro.id === l.id && lector.plan ? lector.capituloActual() : (l.pos && l.pos.c) || 0;
   if (l.capitulos && l.capitulos.length > 1 && l.capitulos[c]) partes.push(`${tituloCorto(l.capitulos[c].titulo)}.`);
-  partes.push(`${porCiento(avanceDe(l))}. Quedan ${restanteDe(l)}.`);
+  partes.push(`${porCiento(avanceDe(l))}. ${restanteDe(l)}.`);
   return partes.join(' ');
 }
 
