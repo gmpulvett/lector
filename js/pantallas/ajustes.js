@@ -25,7 +25,7 @@ export async function pantallaMenu(caja) {
     { texto: 'Añadir libro', hacer: elegirArchivos, id: 'menu-anadir' },
     { texto: 'Libros terminados', ruta: '/terminados', id: 'menu-terminados' },
     { texto: 'Voces', detalle: v ? v.nombre + '.' : 'Sin elegir.', ruta: '/voces', id: 'menu-voces' },
-    { texto: 'Ajustes', detalle: 'Velocidad, saltos, cascos y tamaño de la letra.', ruta: '/ajustes', id: 'menu-ajustes' },
+    { texto: 'Ajustes', detalle: 'Velocidad, saltos, cascos, pausa y tamaño de la letra.', ruta: '/ajustes', id: 'menu-ajustes' },
     { texto: 'Corregir pronunciación', ruta: '/pronunciacion', id: 'menu-pronunciacion' },
     { texto: 'Ayuda', ruta: '/ayuda', id: 'menu-ayuda' },
   );
@@ -57,6 +57,9 @@ export async function pantallaAjustes(caja) {
       ajustes.cascos = x === 'capitulos' ? 'capitulos' : 'segundos';
       guardarAjustes();
     }, { id: 'aj-cascos' }),
+    campoLista('En pausa, los cascos siguen respondiendo', [[0, 'Siempre'], [60, 'Durante una hora'], [10, 'Durante diez minutos']], ajustes.pausa,
+      (x) => lector.ponerPausaViva(Number(x) || 0), { id: 'aj-pausa' }),
+    parrafo('En pausa la aplicación sigue despierta, para poder continuar desde los cascos o la pantalla bloqueada. Con un tiempo elegido, pasado ese rato suelta el sonido: gasta menos batería y deja libres los cascos, pero para seguir hay que abrirla.', 'detalle', 'aj-pausa-nota'),
     campoLista('Tamaño de la letra', [[0, 'Normal'], [1, 'Grande'], [2, 'Muy grande']], ajustes.letra, (x) => {
       ajustes.letra = Number(x) || 0;
       guardarAjustes();
@@ -185,7 +188,9 @@ export async function pantallaAyuda(caja) {
     parrafo('Toca un libro para abrirlo y «Reproducir» para empezar. Cada libro recuerda dónde lo dejaste. «Seguir leyendo», arriba de la biblioteca, continúa el último en su punto exacto.'),
     titulo2('Cascos y pantalla bloqueada'),
     parrafo('La lectura sigue con el teléfono bloqueado. El botón de pausa de los cascos pausa y continúa. Los de pista siguiente y anterior saltan unos segundos o, si lo eliges en Ajustes, cambian de capítulo. Si cambias de capítulo sin querer, el botón contrario te devuelve donde estabas durante los veinte segundos siguientes.'),
-    parrafo('Tras una pausa de más de diez minutos, el teléfono puede dormir la aplicación: entonces hay que abrirla para seguir.'),
+    parrafo('Leyendo no hay límite de tiempo: sigue las horas que haga falta con la pantalla apagada. En pausa la aplicación también sigue despierta, y se continúa desde los cascos sin tocar el teléfono.'),
+    parrafo('Si otra aplicación se queda con el sonido, como una llamada, un vídeo o un audio, al terminar la lectura puede seguir sola; si no sigue, hay que abrir esta aplicación para continuar.'),
+    parrafo('Cuando el temporizador para la lectura, los cascos siguen respondiendo diez minutos, por si quieres seguir; después la aplicación se duerme. Si sigues desde los cascos, el temporizador vuelve a contar el mismo tiempo; si sigues desde la pantalla, queda apagado.'),
     titulo2('Sin internet'),
     parrafo('Los libros y las voces descargadas se guardan en este teléfono y no salen de él.'),
     guardada,

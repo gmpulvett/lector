@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { abrir, bien, seccion, fin, espera, LIBROS } from './util.mjs';
 
 const RAIZ = fileURLToPath(new URL('..', import.meta.url));
+// Versión que hay en el código: las versiones «nuevas» de la prueba se numeran a partir de ella.
+const V = Number(readFileSync(RAIZ + '/js/version.js', 'utf8').match(/VERSION = (\d+)/)[1]);
 const TMP = process.env.TMPDIR_PRUEBA || '/tmp/claude-0/s/111385433838/scratchpad/sitios';
 rmSync(TMP, { recursive: true, force: true });
 mkdirSync(TMP, { recursive: true });
@@ -52,7 +54,7 @@ try {
   let t = await abrir({ aparato: 'iphone', sw: true, url: 'http://127.0.0.1:8771/' });
   let { p } = t;
   await t.ir();
-  let e = await hastaGuardada(p, 'lector-2');
+  let e = await hastaGuardada(p, 'lector-' + V);
   bien(!!e, `la aplicación queda guardada en el teléfono (${e ? e.archivos + ' archivos' : 'no'})`);
   await t.conVoz('pi-claude');
   await t.elegir('libro.epub');
@@ -80,42 +82,42 @@ try {
 
   // ---------- 2. Versión nueva ----------
   seccion('Versión nueva');
-  cambiarVersion(sitio, 3);
+  cambiarVersion(sitio, V + 1);
   await t.ir();   // se abre todavía la versión guardada; por detrás se baja la nueva y, sin haber tocado nada, se carga sola
-  bien(await t.hasta(() => window.__lector && window.__lector.VERSION === 3, null, 40000), 'al abrir la aplicación con una versión nueva publicada, se carga sola sin tocar nada');
-  e = await hastaGuardada(p, 'lector-3');
+  bien(await t.hasta((v) => window.__lector && window.__lector.VERSION === v, V + 1, 40000), 'al abrir la aplicación con una versión nueva publicada, se carga sola sin tocar nada');
+  e = await hastaGuardada(p, 'lector-' + (V + 1));
   bien(!!e, 'y queda guardada la nueva');
   bien(/El faro de los libros/.test(await t.texto('#pantalla')), 'los libros siguen ahí');
   // Si el usuario ya está usando la aplicación, no se le recarga debajo de los dedos.
-  cambiarVersion(sitio, 4);
+  cambiarVersion(sitio, V + 2);
   await t.ir();
   await t.tocar('#b-menu');
   await espera(9000);
-  bien((await p.evaluate(() => window.__lector.VERSION)) === 3 && (await t.estado()).ruta === '/menu', 'si ya se ha tocado algo, la versión nueva no interrumpe');
+  bien((await p.evaluate(() => window.__lector.VERSION)) === V + 1 && (await t.estado()).ruta === '/menu', 'si ya se ha tocado algo, la versión nueva no interrumpe');
   await t.ir();
-  bien(await t.hasta(() => window.__lector && window.__lector.VERSION === 4, null, 20000), 'y se usa la próxima vez que se abre');
+  bien(await t.hasta((v) => window.__lector && window.__lector.VERSION === v, V + 2, 20000), 'y se usa la próxima vez que se abre');
 
   // Botón «Buscar versión nueva» de la Ayuda.
   await p.evaluate(() => window.__lector.ir('/ayuda'));
   await t.hastaRuta('/ayuda');
   await t.tocar('#ay-version-nueva');
-  bien(await t.hasta(() => window.__lector.ultimosAvisos.some((a) => /Ya tienes la última versión, la 4/.test(a)), null, 15000), '«Buscar versión nueva», sin nada nuevo, lo dice');
-  cambiarVersion(sitio, 5);
+  bien(await t.hasta((v) => window.__lector.ultimosAvisos.some((a) => a.includes('Ya tienes la última versión, la ' + v)), V + 2, 15000), '«Buscar versión nueva», sin nada nuevo, lo dice');
+  cambiarVersion(sitio, V + 3);
   await t.tocar('#ay-version-nueva');
-  bien(await t.hasta(() => window.__lector && window.__lector.VERSION === 5, null, 60000), 'y, si la hay, la descarga y la aplicación se abre sola con ella');
-  e = await hastaGuardada(p, 'lector-5');
+  bien(await t.hasta((v) => window.__lector && window.__lector.VERSION === v, V + 3, 60000), 'y, si la hay, la descarga y la aplicación se abre sola con ella');
+  e = await hastaGuardada(p, 'lector-' + (V + 3));
   bien(!!e, 'que queda guardada');
 
   // Una actualización rota (falta un archivo) no debe estropear la que ya funciona.
   seccion('Actualización a medias');
-  cambiarVersion(sitio, 6);
+  cambiarVersion(sitio, V + 4);
   unlinkSync(sitio + '/js/mando.js');
   await t.ir();
   await espera(8000);
   await t.contexto.setOffline(true);
   await t.ir();
   e = await t.estado();
-  bien(e.titulo === 'Biblioteca' && (await p.evaluate(() => window.__lector.VERSION)) === 5, 'si la versión nueva no se puede bajar entera, sigue funcionando la anterior, también sin conexión');
+  bien(e.titulo === 'Biblioteca' && (await p.evaluate(() => window.__lector.VERSION)) === V + 3, 'si la versión nueva no se puede bajar entera, sigue funcionando la anterior, también sin conexión');
   await p.evaluate(() => window.__lector.ir('/ayuda'));
   await t.hastaRuta('/ayuda');
   await t.tocar('#ay-version-nueva');
@@ -157,8 +159,8 @@ try {
   writeFileSync(registro, '');
   copiar(viejo);
   await p.goto('http://127.0.0.1:8772/');
-  bien(await t.hasta(() => window.__lector && window.__lector.VERSION === 2 && !!document.getElementById('bib-anadir'), null, 40000), 'al abrirla después, aparece la aplicación nueva');
-  e = await hastaGuardada(p, 'lector-2', 60000);
+  bien(await t.hasta((v) => window.__lector && window.__lector.VERSION === v && !!document.getElementById('bib-anadir'), V, 40000), 'al abrirla después, aparece la aplicación nueva');
+  e = await hastaGuardada(p, 'lector-' + V, 60000);
   bien(!!e, 'y queda guardada para usarla sin conexión');
   await espera(1500);
   const pedidas = readFileSync(registro, 'utf8').split('\n').filter(Boolean);
@@ -168,7 +170,7 @@ try {
   await t.hasta(() => !!window.__lector.voces.modelos);
   bien(await p.evaluate(() => window.__lector.voces.completos.has('piper-claude')), 'la voz descargada con la versión de prueba sigue descargada');
   const claves = await p.evaluate(() => new Promise((ok) => { const r = indexedDB.open('lector-app'); r.onsuccess = () => { const q = r.result.transaction('archivos').objectStore('archivos').getAllKeys(); q.onsuccess = () => ok(q.result); }; }));
-  bien(claves.every((c) => c.startsWith('lector-2|') || c.startsWith('pesado-1|')), `no queda nada guardado de la versión anterior (${claves.length} archivos)`);
+  bien(claves.every((c) => c.startsWith('lector-' + V + '|') || c.startsWith('pesado-1|')), `no queda nada guardado de la versión anterior (${claves.length} archivos)`);
   await t.contexto.setOffline(true);
   await p.goto('http://127.0.0.1:8772/');
   await t.hasta(() => window.__lector && !!document.getElementById('bib-anadir'));

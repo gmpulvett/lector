@@ -12,6 +12,7 @@ const DE_FABRICA = {
   letra: 0,             // tamaño de letra: 0 normal, 1 grande, 2 muy grande
   orden: 'recientes',   // orden de la biblioteca: recientes | titulo
   cascos: 'segundos',   // qué hacen «pista siguiente» y «pista anterior» de los cascos: segundos | capitulos
+  pausa: 0,             // minutos que una pausa mantiene despierta la aplicación: 0 (sin límite) | 60 | 10
   pronunciaciones: [],  // [{ de: 'como está escrito', a: 'como debe sonar' }]
   ritmos: {},           // segundos por letra de cada voz, medidos al leer (para el tiempo restante)
 };
@@ -27,6 +28,7 @@ function cargar() {
   if (!SALTOS.includes(a.salto)) a.salto = 15;
   if (![0, 1, 2].includes(a.letra)) a.letra = 0;
   if (a.cascos !== 'capitulos') a.cascos = 'segundos';
+  if (![0, 10, 60].includes(a.pausa)) a.pausa = 0;
   return a;
 }
 

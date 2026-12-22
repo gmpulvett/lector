@@ -5,8 +5,9 @@
 //  - Un bucle va sintetizando bloques por delante de lo que suena y los convierte en WAV.
 //  - Todo suena por UN solo elemento <audio>: así el teléfono lo trata como un reproductor
 //    normal (sigue con la pantalla bloqueada y responde a los botones de los cascos).
-//  - Mientras no hay nada que decir (preparando, esperando o en pausa corta) suena un sonido
-//    casi mudo en bucle, para que el sistema no duerma la página.
+//  - Mientras no hay nada que decir (preparando, esperando o en pausa) suena un sonido casi mudo
+//    en bucle, para que el sistema no duerma la página y los cascos sigan respondiendo.
+//  - La lectura no tiene límite de tiempo. La pausa tampoco, salvo que se elija uno en Ajustes.
 
 import { aWav, recortarSilencio, wavCasiMudo } from './audio.js';
 import { anotar, vigilarParadas } from './informe.js';
@@ -14,7 +15,7 @@ import { bloqueDeUnidad } from './normalizar.js';
 
 const ADELANTE = 80;                    // segundos de sonido que se preparan por delante
 const ATRAS = 50;                       // segundos ya oídos que se conservan para retroceder
-const PAUSA_VIVA_MAXIMA = 10 * 60 * 1000; // la pausa mantiene viva la página 10 minutos como mucho
+const GRACIA_DE_PARADA = 10 * 60 * 1000;  // tras una parada del temporizador de apagado, los cascos siguen respondiendo diez minutos
 const SINTESIS_MAXIMA = 2;              // la voz se sintetiza como mucho al doble; lo demás lo acelera el reproductor
 const FALLOS_SEGUIDOS = 4;              // frases seguidas que pueden fallar antes de parar la lectura
 
@@ -45,6 +46,13 @@ export class Reproductor {
     this.posPendiente = 0;
     this.posPausa = null;
     this.temporizadorPausa = null;
+    this.pausaViva = Infinity; // milisegundos que una pausa del usuario mantiene viva la página (Infinity: sin límite)
+    this.pausaDe = null;       // quién puso la pausa en curso: 'usuario' | 'temporizador'
+    this.pausaHasta = 0;       // hora a la que la pausa en curso suelta el sonido (Infinity: nunca)
+    this.cortadoEn = null;     // qué se hacía cuando el sistema quitó el sonido: 'lectura' | 'pausa'
+    this.atascos = 0;          // veces seguidas que el vigilante ha visto la lectura parada sin motivo
+    this.empujones = { bloque: -1, n: 0 }; // intentos del vigilante de volver a arrancar un mismo bloque
+    this.metaEnPausa = false;  // el título de la pantalla de bloqueo dice ahora mismo «En pausa»
     this.silencioBlob = wavCasiMudo();
     this.silencio = URL.createObjectURL(this.silencioBlob);
     this.usarDatos = false;    // plan B: si el teléfono no acepta el sonido por enlace interno, se le pasa incrustado
@@ -53,6 +61,7 @@ export class Reproductor {
     this.ultimoPlay = -1e9;    // última vez que este programa pidió sonar (para distinguirlo de cuando lo hace el sistema)
     this.datos = this.datosNuevos();
     this.enlazarAudio();
+    setInterval(() => this.vigilar(), 2000);
   }
 
   datosNuevos() {
@@ -202,6 +211,9 @@ export class Reproductor {
     }
     this.posPendiente = 0;
     this.posPausa = null;
+    this.pausaDe = null;
+    this.cortadoEn = null;
+    clearTimeout(this.temporizadorPausa);
     this.datos = this.datosNuevos();
     this.datos.inicio = performance.now();
     this.modo = 'esperando';
@@ -219,6 +231,8 @@ export class Reproductor {
     clearTimeout(this.temporizadorPausa);
     if (this.fuente) anotar('voz', `${motivo}. ${this.resumen()}`);
     this.modo = motivo === 'fin' ? 'fin' : 'parado';
+    this.pausaDe = null;
+    this.cortadoEn = null;
     this.fuente = null;
     try { this.audio.pause(); } catch (e) { /* nada */ }
     this.clase = 'nada';
@@ -383,6 +397,7 @@ export class Reproductor {
       this.modo = 'esperando';
       this.posPendiente = desde;
       this.mantenerVivo();
+      if (cambiaParte || this.metaEnPausa) this.metadatos();
       this.avisar();
       this.bombear();
       return;
@@ -429,7 +444,7 @@ export class Reproductor {
     } else {
       tocar();
     }
-    if (cambiaParte) this.metadatos();
+    if (cambiaParte || this.metaEnPausa) this.metadatos();
     if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = 'playing'; } catch (e) { /* nada */ } }
     this.limpiarAtras();
     this.avisar();
@@ -461,43 +476,72 @@ export class Reproductor {
     return { bloque: this.actual, t: this.posPendiente || 0 };
   }
 
-  pausar() {
+  // Pausa. La página sigue viva (suena el relleno casi mudo), así que los cascos y la pantalla de bloqueo
+  // siguen respondiendo. quien: 'usuario' (dura lo que diga pausaViva; de fábrica, sin límite) o 'temporizador'
+  // (parada del temporizador de apagado: sigue viva unos minutos, por si se quiere seguir, y luego se suelta).
+  pausar(quien = 'usuario') {
     if (this.modo !== 'leyendo' && this.modo !== 'esperando') return;
     this.posPausa = this.posicionActual();
-    this.modo = 'pausado';
-    this.mantenerVivo();
-    clearTimeout(this.temporizadorPausa);
-    this.temporizadorPausa = setTimeout(() => this.dormir('diez minutos en pausa'), PAUSA_VIVA_MAXIMA);
-    if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = 'paused'; } catch (e) { /* nada */ } }
-    anotar('voz', 'pausa');
+    this.ponerEnPausa(quien);
+    anotar('voz', quien === 'temporizador' ? 'parada del temporizador: los cascos siguen respondiendo diez minutos' : 'pausa');
     this.avisar();
   }
 
-  // Pausa de verdad: el sistema puede dormir la página.
+  ponerEnPausa(quien) {
+    this.modo = 'pausado';
+    this.pausaDe = quien;
+    this.cortadoEn = null;
+    this.mantenerVivo();
+    this.armarPausa(quien === 'temporizador' ? GRACIA_DE_PARADA : this.pausaViva);
+    if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = 'paused'; } catch (e) { /* nada */ } }
+    this.metadatos();
+  }
+
+  // Deja la pausa viva ms milisegundos más (Infinity: sin límite). Pasado ese tiempo se suelta el sonido.
+  armarPausa(ms) {
+    clearTimeout(this.temporizadorPausa);
+    this.temporizadorPausa = null;
+    this.pausaHasta = ms === Infinity ? Infinity : Date.now() + ms;
+    if (ms === Infinity) return;
+    // Se mira la hora de verdad cada poco: con la pantalla apagada un temporizador largo puede retrasarse.
+    const mirar = () => {
+      if (this.modo !== 'pausado') return;
+      const falta = this.pausaHasta - Date.now();
+      if (falta > 300) { this.temporizadorPausa = setTimeout(mirar, Math.min(falta, 30000)); return; }
+      this.dormir(this.pausaDe === 'temporizador' ? 'diez minutos tras el temporizador' : 'tiempo de pausa elegido en Ajustes');
+    };
+    this.temporizadorPausa = setTimeout(mirar, Math.min(Math.max(0, ms), 30000));
+  }
+
+  // Cambia cuánto dura viva la pausa del usuario (ajuste). Si hay una pausa suya en curso, cuenta desde ahora.
+  ponerPausaViva(ms) {
+    this.pausaViva = ms > 0 ? ms : Infinity;
+    if (this.modo === 'pausado' && this.pausaDe === 'usuario') this.armarPausa(this.pausaViva);
+  }
+
+  // El temporizador de apagado se cumple con la lectura ya en pausa: esa pausa deja de ser indefinida.
+  acortarPausa() {
+    if (this.modo !== 'pausado') return;
+    this.pausaDe = 'temporizador';
+    if (this.pausaHasta - Date.now() > GRACIA_DE_PARADA) this.armarPausa(GRACIA_DE_PARADA);
+  }
+
+  // Pausa de verdad: se suelta el sonido y el sistema puede dormir la página.
   dormir(motivo) {
     if (this.modo !== 'pausado') return;
-    this.modo = 'dormido';
-    try { this.audio.pause(); } catch (e) { /* nada */ }
-    anotar('voz', 'pausa larga (' + motivo + '): se suelta el sonido de fondo');
-    this.avisar();
-  }
-
-  // Para la lectura y suelta el sonido del todo, sin pasar por la pausa corta (temporizador de apagado).
-  // Se sigue con continuar().
-  apagar(motivo) {
-    if (!this.activo() || this.modo === 'dormido') return;
-    if (this.modo !== 'pausado') this.posPausa = this.posicionActual();
     clearTimeout(this.temporizadorPausa);
     this.modo = 'dormido';
+    this.cortadoEn = null;
     try { this.audio.pause(); } catch (e) { /* nada */ }
-    if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = 'paused'; } catch (e) { /* nada */ } }
-    anotar('voz', 'lectura parada (' + motivo + '): se suelta el sonido');
+    anotar('voz', 'se suelta el sonido de fondo (' + motivo + ')');
     this.avisar();
   }
 
   continuar() {
     if (this.modo !== 'pausado' && this.modo !== 'dormido') return;
     clearTimeout(this.temporizadorPausa);
+    this.pausaDe = null;
+    this.cortadoEn = null;
     const p = this.posPausa || { bloque: this.actual, t: 0 };
     this.posPausa = null;
     this.modo = 'esperando';
@@ -517,6 +561,7 @@ export class Reproductor {
     if (this.modo === 'pausado' || this.modo === 'dormido') {
       this.posPausa = { bloque, t };
       this.actual = bloque;
+      this.metadatos();
       this.avisar();
       this.bombear();
       return;
@@ -627,23 +672,7 @@ export class Reproductor {
     const a = this.audio;
     a.addEventListener('ended', () => {
       if (this.clase !== 'bloque' || this.modo !== 'leyendo') return;
-      this.datos.bloquesOidos++;
-      this.datos.finAnterior = performance.now();
-      this.datos.esperaDesde = 0;
-      const este = this.bloques[this.actual];
-      const sig = this.bloques[this.actual + 1];
-      if (sig && este && sig.parte !== este.parte && this.alFinDeParte(este.parte) === 'parar') {
-        // Se queda parado al principio del capítulo siguiente (temporizador «al acabar el capítulo»).
-        this.actual += 1;
-        this.posPausa = { bloque: this.actual, t: 0 };
-        this.modo = 'dormido';
-        this.clase = 'nada';
-        if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = 'paused'; } catch (e) { /* nada */ } }
-        anotar('voz', 'parada al acabar el capítulo');
-        this.avisar();
-        return;
-      }
-      this.sonar(this.actual + 1, 0);
+      this.alAcabarBloque();
     });
     a.addEventListener('timeupdate', () => {
       if (!a.paused && a.currentTime > 0.03) this.ultimoAvance = performance.now();
@@ -673,6 +702,8 @@ export class Reproductor {
         anotar('audio', `el sistema ha parado el sonido (estábamos en «${modo}»)`);
         if (modo !== 'pausado') this.posPausa = this.posicionActual();
         clearTimeout(this.temporizadorPausa);
+        // Se recuerda qué se hacía: si el sistema devuelve el sonido, una pausa sigue siendo una pausa.
+        this.cortadoEn = modo === 'pausado' ? 'pausa' : 'lectura';
         this.modo = 'dormido';
         this.avisar();
       }, 350);
@@ -681,8 +712,19 @@ export class Reproductor {
       // El sistema ha vuelto a arrancar el sonido por su cuenta (por ejemplo, tras una llamada).
       // Si lo acabamos de pedir nosotros, no es el sistema.
       if (this.modo !== 'dormido' || performance.now() - this.ultimoPlay < 800) return;
+      const estaba = this.cortadoEn;
+      this.cortadoEn = null;
+      if (estaba === 'pausa' && this.clase === 'silencio') {
+        // El usuario la había dejado en pausa y el sistema cortó el sonido de fondo (una llamada, un dictado,
+        // una alarma). Al devolverlo sigue en pausa: no se pone a leer sola.
+        anotar('audio', 'el sistema ha devuelto el sonido de fondo: sigue en pausa');
+        this.modo = 'pausado';
+        this.armarPausa(Math.max(0, this.pausaHasta - Date.now()));
+        this.avisar();
+        return;
+      }
       anotar('audio', 'el sistema ha reanudado el sonido');
-      if (this.clase === 'bloque' && this.posPausa && this.posPausa.bloque === this.actual) { this.posPausa = null; this.modo = 'leyendo'; this.avisar(); this.bombear(); }
+      if (this.clase === 'bloque' && this.posPausa && this.posPausa.bloque === this.actual) { this.posPausa = null; this.pausaDe = null; this.modo = 'leyendo'; this.avisar(); this.bombear(); }
       else this.continuar();
     });
     a.addEventListener('error', () => {
@@ -709,15 +751,67 @@ export class Reproductor {
     a.addEventListener('stalled', () => { if (this.clase === 'bloque') anotar('audio', 'el sonido se ha atascado'); });
   }
 
+  // El bloque que sonaba ha llegado a su final: se pasa al siguiente.
+  alAcabarBloque() {
+    this.atascos = 0;
+    this.datos.bloquesOidos++;
+    this.datos.finAnterior = performance.now();
+    this.datos.esperaDesde = 0;
+    const este = this.bloques[this.actual];
+    const sig = this.bloques[this.actual + 1];
+    if (sig && este && sig.parte !== este.parte && this.alFinDeParte(este.parte) === 'parar') {
+      // Se queda en pausa al principio del capítulo siguiente (temporizador «al acabar el capítulo»).
+      this.actual += 1;
+      this.posPausa = { bloque: this.actual, t: 0 };
+      this.ponerEnPausa('temporizador');
+      anotar('voz', 'parada al acabar el capítulo: los cascos siguen respondiendo diez minutos');
+      this.avisar();
+      return;
+    }
+    this.sonar(this.actual + 1, 0);
+  }
+
+  // Vigilante de la lectura. Con la pantalla apagada nadie ve si la lectura se ha quedado muda: si el sonido
+  // lleva unos segundos parado sin que nadie lo haya pedido ni el sistema lo haya avisado, se le da un empujón.
+  vigilar() {
+    const a = this.audio;
+    if (this.modo !== 'leyendo' || this.clase !== 'bloque' || this.enArranque || !(a.ended || a.paused)) { this.atascos = 0; return; }
+    if (++this.atascos < 2) return;
+    this.atascos = 0;
+    if (a.ended) {
+      // Llegó al final y no se pasó al bloque siguiente (el aviso del navegador se ha perdido).
+      anotar('audio', `el bloque ${this.actual} acabó sin avisar: se sigue con el siguiente`);
+      this.alAcabarBloque();
+      return;
+    }
+    // Parado a medias sin aviso: se vuelve a pedir que suene desde donde iba. Si tras tres intentos sigue sin
+    // sonar, es que el sistema no deja (una llamada, por ejemplo): se da por parada, para seguir con Continuar.
+    if (this.empujones.bloque !== this.actual) this.empujones = { bloque: this.actual, n: 0 };
+    if (++this.empujones.n > 3) {
+      anotar('audio', `el bloque ${this.actual} no vuelve a sonar: la lectura queda parada`);
+      this.posPausa = this.posicionActual();
+      this.cortadoEn = 'lectura';
+      this.modo = 'dormido';
+      this.avisar();
+      return;
+    }
+    anotar('audio', `el bloque ${this.actual} estaba parado sin motivo: se vuelve a arrancar`);
+    this.sonar(this.actual, a.currentTime || 0);
+  }
+
   // ---------- Pantalla de bloqueo y cascos ----------
 
+  // En pausa el título lo dice («En pausa. Capítulo 3»): mientras suena el relleno casi mudo, el iPhone cree que
+  // seguimos sonando y su pantalla de bloqueo no lo distingue de otra manera.
   metadatos() {
     if (!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined' || !this.fuente) return;
     const b = this.bloques[this.actual];
     const titulos = this.plan.titulos || [];
+    const enPausa = this.modo === 'pausado' || this.modo === 'dormido';
+    this.metaEnPausa = enPausa;
     try {
       navigator.mediaSession.metadata = new MediaMetadata({
-        title: (b && titulos[b.parte]) || this.plan.titulo || 'Lector',
+        title: (enPausa ? 'En pausa. ' : '') + ((b && titulos[b.parte]) || this.plan.titulo || 'Lector'),
         artist: this.plan.titulo || this.fuente.etiqueta,
         album: this.plan.autor || 'Lector',
         artwork: [

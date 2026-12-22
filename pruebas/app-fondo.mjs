@@ -1,12 +1,13 @@
 // Prueba de aguante: un libro grande (más de un millón de letras), lectura larga con la página oculta
 // (temporizadores frenados y sin repintado, como hace el teléfono con la pantalla apagada), botones de
 // los cascos en ese estado y reconocimiento de un PDF escaneado sin pantalla.
-// Uso: node pruebas/app-fondo.mjs [aparato] [segundos de lectura oculta]
+// Uso: node pruebas/app-fondo.mjs [aparato] [segundos de lectura oculta] [segundos de pausa oculta]
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { abrir, bien, seccion, fin, espera } from './util.mjs';
 
 const aparato = process.argv[2] || 'pixel';
 const segundos = Number(process.argv[3] || 100);
+const pausaLarga = Number(process.argv[4] || 150);
 const TMP = '/tmp/claude-0/s/111385433838/scratchpad/fondo';
 mkdirSync(TMP, { recursive: true });
 
@@ -114,11 +115,30 @@ await t.accion('nexttrack');
 bien(await t.hasta((c) => window.__lector.lector.capituloActual() === c + 1, c1, 5000) && await t.hastaModo('leyendo', 20000), 'capítulo siguiente, y sigue leyendo');
 await L(() => { window.__lector.ajustes.cascos = 'segundos'; });
 
-seccion('Pausa larga y vuelta');
-await L(() => { const r = window.__lector.lector.reproductor; r.pausar(); r.dormir('prueba'); });
-bien(await t.hastaModo('dormido', 3000), 'tras diez minutos en pausa se suelta el sonido');
+seccion(`Pausa larga con la página oculta (${pausaLarga} segundos) y vuelta`);
+await t.accion('pause');
+await t.hastaModo('pausado', 5000);
+const tPausa = Date.now();
+bien(await t.hasta(() => !window.__lector.lector.motor.canal, null, 200000), `en pausa el motor de voz se suelta solo (a los ${Math.round((Date.now() - tPausa) / 1000)} s): es lo que más memoria ocupa`);
+await espera(Math.max(0, pausaLarga * 1000 - (Date.now() - tPausa)));
+d = await L(() => { const l = window.__lector.lector; const r = l.reproductor; const a = document.getElementById('audio'); return { modo: l.modo(), suena: !a.paused, clase: r.clase, hasta: r.pausaHasta, reloj: r.temporizadorPausa }; });
+bien(d.modo === 'pausado' && d.suena && d.clase === 'silencio', `a los ${Math.round((Date.now() - tPausa) / 1000)} s sigue en pausa y con el sonido de fondo vivo`);
+bien(d.hasta === Infinity && d.reloj === null, 'y nada la va a cortar: no hay hora de caducidad');
+const tVuelta = Date.now();
+await t.accion('play');
+bien(await t.hastaModo('leyendo', 30000), `al pulsar reproducir en los cascos vuelve a leer (${((Date.now() - tVuelta) / 1000).toFixed(1)} s: suena lo que ya estaba preparado)`);
+bien(await t.hasta(() => !!window.__lector.lector.motor.canal && !!window.__lector.lector.motor.info, null, 60000), 'y el motor se carga otra vez por detrás');
+const oidosVuelta = await L(() => window.__lector.lector.reproductor.datos.bloquesOidos);
+await espera(45000);
+d = await L(() => { const l = window.__lector.lector; const x = l.reproductor.datos; return { modo: l.modo(), oidos: x.bloquesOidos, huecos: x.huecos, esperas: x.esperas }; });
+bien(d.modo === 'leyendo' && d.oidos > oidosVuelta, 'la lectura sigue pasando de un trozo al siguiente');
+
+seccion('Pausa con tiempo elegido en Ajustes');
+await L(() => { const l = window.__lector.lector; l.ponerPausaViva(10); l.reproductor.pausar(); l.reproductor.armarPausa(400); });
+bien(await t.hastaModo('dormido', 5000), 'pasado el tiempo elegido se suelta el sonido');
 await espera(1500);
-bien(await L(() => !window.__lector.lector.motor.canal), 'y también el motor de voz, que es lo que más memoria ocupa');
+bien(await L(() => !window.__lector.lector.motor.canal), 'y también el motor de voz');
+await L(() => window.__lector.lector.ponerPausaViva(0));
 await t.accion('play');
 bien(await t.hastaModo('leyendo', 30000), 'al pulsar reproducir en los cascos vuelve a leer');
 await espera(6000);

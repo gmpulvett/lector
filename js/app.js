@@ -102,8 +102,11 @@ function alCambiarElLector() {
       }, 2500);
     }
   }
-  if (modo === 'pausado') decir('En pausa.');
-  else if (modo === 'dormido' && sonaba) decir('La lectura se ha parado. Para seguir, toca Continuar.');
+  if (modo === 'pausado') {
+    // La pausa del temporizador la anuncia el propio temporizador; y cuando el sistema devuelve el sonido de
+    // fondo de una pausa (tras una llamada o un dictado), no hay nada nuevo que decir.
+    if (antes !== 'dormido' && lector.reproductor.pausaDe !== 'temporizador') decir('En pausa.');
+  } else if (modo === 'dormido' && sonaba) decir('La lectura se ha parado. Para seguir, toca Continuar.');
   else if ((modo === 'preparando' || modo === 'esperando') && !sonaba) {
     // Si la voz tarda en arrancar, se dice que se está preparando; si arranca enseguida, no hace falta.
     relojPreparando = setTimeout(() => {
@@ -115,24 +118,52 @@ function alCambiarElLector() {
 
 // ---------- Botones de los cascos y de la pantalla de bloqueo ----------
 
+// Mientras la lectura está en pausa suena el relleno casi mudo, así que el teléfono y los cascos creen que
+// seguimos sonando: el botón de los cascos manda «pausa» también para seguir. Por eso «pausa» recibida en pausa
+// significa «sigue». El inconveniente: los cascos que pausan solos al quitárselos (y los AirPods al sacarlos de la
+// oreja) mandan esa misma «pausa», y con el libro ya en pausa la lectura arrancaría sin nadie escuchando. Esos
+// mismos cascos mandan «reproducir» al volver a ponérselos: si llega con la lectura en marcha y esa lectura la
+// arrancó una «pausa» dudosa hace poco, se deshace: vuelve al punto de la pausa y se queda en pausa.
+const DUDA_MAXIMA = 30 * 60 * 1000;
+let duda = null;   // { libro, unidad, hora }: lectura arrancada por una «pausa» recibida en pausa
+
 function prepararCascos() {
   if (!('mediaSession' in navigator)) { anotar('sistema', 'este navegador no ofrece mando de cascos (mediaSession)'); return; }
-  const pista = (delta) => { if (ajustes.cascos === 'capitulos') lector.capitulo(delta); else lector.saltar(delta * ajustes.salto); };
+  const pista = (delta) => { duda = null; if (ajustes.cascos === 'capitulos') lector.capitulo(delta); else lector.saltar(delta * ajustes.salto); };
   const acciones = {
-    play: () => { if (lector.libro) lector.reproducir(); },
-    // Durante la pausa corta el teléfono cree que seguimos sonando y manda «pausa»: significa «sigue».
+    play: () => {
+      if (!lector.libro) return;
+      const m = lector.modo();
+      const d = duda;
+      duda = null;
+      if ((m === 'leyendo' || m === 'esperando') && d && d.libro === lector.libro.id && Date.now() - d.hora < DUDA_MAXIMA) {
+        anotar('boton', 'llega «reproducir» con la lectura en marcha: los cascos se habían quitado con el libro en pausa. Se vuelve al punto de la pausa y se queda en pausa');
+        lector.pausar();
+        lector.irA(d.unidad);
+        return;
+      }
+      lector.seguirDesdeCascos();
+    },
     pause: () => {
       if (lector.muestra) { lector.callarMuestra(); return; }
       const m = lector.modo();
-      if (m === 'pausado' || m === 'dormido') lector.reproducir(); else lector.pausar();
+      if (m === 'pausado' || m === 'dormido') {
+        duda = m === 'pausado' && lector.libro ? { libro: lector.libro.id, unidad: lector.unidad, hora: Date.now() } : null;
+        lector.seguirDesdeCascos();
+      } else {
+        duda = null;
+        lector.pausar();
+      }
     },
     previoustrack: () => pista(-1),
     nexttrack: () => pista(1),
     // Los botones de salto de la pantalla de bloqueo dicen ellos mismos cuántos segundos saltan: se respeta.
-    seekbackward: (d) => lector.saltar(-((d && d.seekOffset) || ajustes.salto)),
-    seekforward: (d) => lector.saltar((d && d.seekOffset) || ajustes.salto),
-    stop: () => { if (lector.muestra) lector.callarMuestra(); else lector.detener(); },
+    seekbackward: (d) => { duda = null; lector.saltar(-((d && d.seekOffset) || ajustes.salto)); },
+    seekforward: (d) => { duda = null; lector.saltar((d && d.seekOffset) || ajustes.salto); },
+    stop: () => { duda = null; if (lector.muestra) lector.callarMuestra(); else lector.detener(); },
   };
+  // Cualquier toque en la pantalla aclara la duda: hay alguien con el teléfono en la mano.
+  document.addEventListener('click', (ev) => { if (ev.isTrusted) duda = null; }, true);
   const puestas = [];
   for (const [nombre, hacer] of Object.entries(acciones)) {
     try {

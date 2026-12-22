@@ -1,5 +1,25 @@
 REGISTRO DE CAMBIOS DEL LECTOR
 
+Versión 3 (22/12/2026). La pausa ya no caduca.
+- Leyendo nunca hubo límite de tiempo. Ahora tampoco lo tiene la pausa: la aplicación sigue despierta y los cascos
+  y la pantalla de bloqueo siguen respondiendo todo el tiempo que dure (antes, diez minutos).
+- Ajuste nuevo, «En pausa, los cascos siguen respondiendo»: Siempre (de fábrica), Durante una hora o Durante diez
+  minutos, para quien prefiera gastar menos batería y dejar libres los cascos.
+- En pausa el motor de voz se suelta al minuto, para que el teléfono no tenga motivo para cerrar la aplicación;
+  al seguir suena lo ya preparado y el motor se carga solo.
+- Si durante una pausa el sistema corta el sonido y luego lo devuelve (una llamada, un dictado, una alarma), la
+  lectura sigue en pausa. Antes se ponía a leer sola.
+- Temporizador de apagado: al cumplirse, los cascos siguen respondiendo diez minutos, por si se quiere seguir;
+  después se suelta el sonido. Al seguir desde los cascos, el temporizador vuelve a contar el mismo tiempo.
+- Vigilante: si un trozo termina sin que el navegador avise, o el sonido se queda parado sin motivo, la lectura
+  sigue sola y queda anotado en el informe.
+- Pantalla de bloqueo: en pausa el título lo dice («En pausa. Capítulo…»), y el capítulo se actualiza también al
+  saltar a uno que aún no estaba preparado.
+- Cascos que pausan solos al quitárselos: si eso arranca la lectura con el libro en pausa, al volver a ponérselos
+  la lectura vuelve al punto de la pausa y se queda en pausa.
+- Prueba nueva de aguante: lectura larga con la pantalla apagada simulada, midiendo memoria y cortes, pausa larga
+  y vuelta desde los cascos.
+
 Versión 2 (22/12/2026). La aplicación completa.
 - Biblioteca: «Añadir libro» (uno o varios archivos), «Seguir leyendo» con el punto exacto, recientes (10),
   todos los libros con buscador, libros terminados. El mismo archivo no se duplica.

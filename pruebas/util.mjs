@@ -39,8 +39,8 @@ export const APARATOS = {
 };
 
 // Abre la aplicación en un navegador nuevo, con su almacén vacío.
-export async function abrir({ aparato = 'iphone', sw = false, url = BASE, capturas = null, antes = null } = {}) {
-  const navegador = await chromium.launch({ args: ['--autoplay-policy=user-gesture-required'] });
+export async function abrir({ aparato = 'iphone', sw = false, url = BASE, capturas = null, antes = null, args = [] } = {}) {
+  const navegador = await chromium.launch({ args: ['--autoplay-policy=user-gesture-required', ...args] });
   const contexto = await navegador.newContext({ ...APARATOS[aparato], serviceWorkers: sw ? 'allow' : 'block', locale: 'es-ES' });
   // Los botones de los cascos no se pueden pulsar desde aquí: se guardan las funciones que la aplicación registra para llamarlas.
   await contexto.addInitScript(() => {
@@ -50,6 +50,13 @@ export async function abrir({ aparato = 'iphone', sw = false, url = BASE, captur
       navigator.mediaSession.setActionHandler = (nombre, f) => { window.__acciones[nombre] = f; return original(nombre, f); };
     }
   });
+  // El iPad de verdad se presenta como un Mac con pantalla táctil: así lo reconoce la aplicación.
+  if (aparato.startsWith('ipad')) {
+    await contexto.addInitScript(() => {
+      Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel', configurable: true });
+      Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 5, configurable: true });
+    });
+  }
   if (antes) await antes(contexto);
   const p = await contexto.newPage();
   const errores = [];

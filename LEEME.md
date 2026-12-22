@@ -2,7 +2,7 @@
 
 Lector de libros en voz alta para iPhone y iPad (VoiceOver) y Android (TalkBack). Local: los libros y las voces se guardan en el teléfono y funcionan sin internet. Es una aplicación web que se instala desde el navegador («Añadir a pantalla de inicio»).
 
-Estado: **versión 2, la aplicación completa**. El estado al día, las decisiones tomadas y lo que falta por comprobar en un teléfono real están en `ESTADO.md`.
+Estado: **versión 3, la aplicación completa**. El estado al día, las decisiones tomadas y lo que falta por comprobar en un teléfono real están en `ESTADO.md`.
 
 Dirección: https://gmpulvett.github.io/lector/
 
@@ -11,7 +11,7 @@ Dirección: https://gmpulvett.github.io/lector/
 - Biblioteca única: añadir uno o varios libros (PDF, también escaneado; EPUB; Word docx; ODT; RTF; FB2; HTML; Markdown; texto), recientes, «Seguir leyendo», todos los libros, terminados.
 - Lectura: reproducir y pausa, atrás y adelante, capítulos detectados automáticamente, velocidad, temporizador de apagado, marcadores, búsqueda dentro del libro, tiempo restante, posición recordada por libro.
 - 17 voces locales en español (Supertonic 3 y Piper); la elegida vale para todos los libros. Corrección de la pronunciación de palabras.
-- Sigue leyendo con la pantalla bloqueada y responde a los botones de los cascos.
+- Sigue leyendo con la pantalla bloqueada, sin límite de tiempo, y responde a los botones de los cascos, también tras una pausa larga.
 
 ## Qué hay en cada carpeta
 
@@ -52,6 +52,7 @@ node pruebas/app-pantallas.mjs           # todas las pantallas en ocho aparatos 
 node pruebas/app-extras.mjs              # casos menos habituales: muchos libros, descargas cortadas, recargas
 node pruebas/app-escaneado.mjs           # PDF escaneados: parar, seguir, descartar
 node pruebas/app-fondo.mjs               # libro de un millón de letras y lectura larga con la página oculta
+node pruebas/app-aguante.mjs iphone 30 6 # aguante: 30 minutos de lectura oculta midiendo memoria y cortes, y 6 de pausa
 node pruebas/app-sin-conexion.mjs        # sin conexión, paso de una versión a otra y actualización a medias
 ```
 

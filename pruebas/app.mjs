@@ -287,15 +287,148 @@ bien(true, 'los saltos de la pantalla de bloqueo no dan error');
 const meta = await L(() => { const m = navigator.mediaSession.metadata; return m ? { title: m.title, artist: m.artist, album: m.album } : null; });
 bien(meta && meta.artist === 'El faro de los libros' && /Capítulo|Epílogo|Inicio/.test(meta.title), `la pantalla de bloqueo muestra el capítulo y el libro (${JSON.stringify(meta)})`);
 
+seccion('La pausa no tiene límite de tiempo');
+await t.hastaModo('leyendo');
+await espera(1200);
+await t.accion('pause');
+await t.hastaModo('pausado', 3000);
+let pausa = await L(() => { const r = window.__lector.lector.reproductor; return { hasta: r.pausaHasta, reloj: r.temporizadorPausa, viva: r.pausaViva, de: r.pausaDe }; });
+bien(pausa.hasta === Infinity && pausa.reloj === null && pausa.viva === Infinity && pausa.de === 'usuario', 'de fábrica la pausa no tiene hora de caducidad ni ningún reloj que la corte');
+bien((await t.estado()).suena, 'y mantiene el sonido de fondo: los cascos siguen respondiendo');
+bien(/^En pausa\. /.test(await L(() => navigator.mediaSession.metadata.title)), `la pantalla de bloqueo lo dice: «${await L(() => navigator.mediaSession.metadata.title)}»`);
+const uPausa = (await t.estado()).unidad;
+
+// El sistema corta el sonido durante la pausa (una llamada, un dictado, una alarma) y luego lo devuelve.
+await L(() => document.getElementById('audio').pause());
+bien(await t.hastaModo('dormido', 3000), 'si el sistema corta el sonido durante la pausa, queda parada');
+const avisosAntes = (await t.avisos()).length;
+await espera(900);
+await L(() => { document.getElementById('audio').play(); });
+bien(await t.hastaModo('pausado', 3000), 'y cuando el sistema lo devuelve, sigue en pausa');
+await espera(2500);
+e = await t.estado();
+bien(e.modo === 'pausado' && e.suena && e.clase === 'silencio' && e.unidad === uPausa, 'no se pone a leer sola');
+bien((await t.avisos()).length === avisosAntes, 'ni dice nada');
+await t.accion('play');
+bien(await t.hastaModo('leyendo', 8000), 'después, «reproducir» en los cascos sigue leyendo');
+bien(!/En pausa/.test(await L(() => navigator.mediaSession.metadata.title)), 'y la pantalla de bloqueo vuelve a mostrar solo el capítulo');
+await espera(1500);
+
+// El sistema corta el sonido mientras se lee y luego lo devuelve.
+await L(() => document.getElementById('audio').pause());
+bien(await t.hastaModo('dormido', 3000), 'si el sistema corta el sonido mientras lee, queda parada');
+await espera(700);
+bien((await t.ultimoAviso()) === 'La lectura se ha parado. Para seguir, toca Continuar.', 'y lo dice');
+await L(() => { document.getElementById('audio').play(); });
+bien(await t.hastaModo('leyendo', 5000), 'cuando el sistema lo devuelve, sigue leyendo');
+await espera(1200);
+
+// El ajuste: con un tiempo elegido, la pausa caduca.
+await L(() => window.__lector.lector.ponerPausaViva(10));
+await t.accion('pause');
+await t.hastaModo('pausado', 3000);
+pausa = await L(() => { const r = window.__lector.lector.reproductor; return { falta: r.pausaHasta - Date.now(), reloj: r.temporizadorPausa !== null, guardado: JSON.parse(localStorage.getItem('lector-ajustes-v1')).pausa }; });
+bien(pausa.falta > 9 * 60000 && pausa.falta <= 10 * 60000 && pausa.reloj && pausa.guardado === 10, 'con «Durante diez minutos» en Ajustes, la pausa caduca a los diez minutos');
+await L(() => window.__lector.lector.ponerPausaViva(60));
+pausa = await L(() => { const r = window.__lector.lector.reproductor; return { falta: r.pausaHasta - Date.now() }; });
+bien(pausa.falta > 59 * 60000 && pausa.falta <= 60 * 60000, 'al cambiar el ajuste en plena pausa, cuenta desde ese momento');
+await L(() => window.__lector.lector.reproductor.armarPausa(300));
+bien(await t.hastaModo('dormido', 4000) && !(await t.estado()).suena, 'al caducar se suelta el sonido');
+await L(() => window.__lector.lector.ponerPausaViva(0));
+await t.accion('play');
+bien(await t.hastaModo('leyendo', 15000), 'y «reproducir» vuelve a leer');
+await espera(1200);
+await t.accion('pause');
+await t.hastaModo('pausado', 3000);
+pausa = await L(() => { const r = window.__lector.lector.reproductor; return { hasta: r.pausaHasta, reloj: r.temporizadorPausa }; });
+bien(pausa.hasta === Infinity && pausa.reloj === null, 'de vuelta en «Siempre», la pausa vuelve a no caducar');
+await t.accion('play');
+await t.hastaModo('leyendo', 8000);
+
+// Cascos que pausan solos al quitárselos: con el libro ya en pausa mandan otra «pausa» (que no se distingue de
+// la del botón: la lectura arranca) y, al volver a ponérselos, «reproducir».
+await espera(1200);
+await t.accion('pause');
+await t.hastaModo('pausado', 3000);
+const uQuitar = (await t.estado()).unidad;
+await t.accion('pause');
+bien(await t.hastaModo('leyendo', 8000), 'una «pausa» recibida en pausa sigue leyendo (es lo que manda el botón de los cascos)');
+bien(await t.hasta((u) => window.__lector.lector.unidad > u, uQuitar, 60000), 'la lectura avanza');
+await t.accion('play');
+bien(await t.hastaModo('pausado', 3000), 'si después llega «reproducir» con la lectura en marcha (cascos puestos otra vez), se queda en pausa');
+await espera(400);
+bien((await t.estado()).unidad === uQuitar, 'en el punto exacto en el que se había pausado');
+bien(/los cascos se habían quitado/.test(await L(() => window.__lector.construirInforme())), 'y queda anotado en el informe');
+await t.accion('pause');
+bien(await t.hastaModo('leyendo', 8000), 'el botón de los cascos sigue leyendo desde ahí');
+// Si entretanto se ha tocado algo (un salto, la pantalla), ya no hay duda y «reproducir» no deshace nada.
+await espera(1500);
+await t.accion('seekbackward');
+await t.hastaModo('leyendo', 40000);   // el salto atrás puede obligar a preparar de nuevo el trozo
+await espera(800);
+let uAntes = (await t.estado()).unidad;
+await t.accion('play');
+await espera(1200);
+e = await t.estado();
+bien((e.modo === 'leyendo' || e.modo === 'esperando') && e.unidad >= uAntes, 'tras cualquier otra orden, un «reproducir» de más no hace nada');
+await t.hastaModo('leyendo', 40000);
+await t.accion('pause');
+await t.hastaModo('pausado', 3000);
+await t.accion('pause');
+await t.hastaModo('leyendo', 40000);
+await t.tocar('#l-marcar');
+await espera(600);
+uAntes = (await t.estado()).unidad;
+await t.accion('play');
+await espera(1200);
+e = await t.estado();
+bien((e.modo === 'leyendo' || e.modo === 'esperando') && e.unidad >= uAntes, 'y tras un toque en la pantalla, tampoco');
+await t.hastaModo('leyendo', 40000);
+await t.hasta(() => { const a = document.getElementById('audio'); return window.__lector.lector.reproductor.clase === 'bloque' && !a.paused && a.duration > 4 && a.currentTime > 0.3; }, null, 40000);
+
+// El vigilante: si el navegador no avisa de que un trozo ha terminado, la lectura no se queda muda.
+await espera(800);
+const oidosAntes = await L(() => {
+  const a = document.getElementById('audio');
+  a.addEventListener('ended', (ev) => ev.stopImmediatePropagation(), { capture: true, once: true });
+  // Se salta casi al final del trozo que suena para no esperarlo entero.
+  if (a.duration > 3) a.currentTime = a.duration - 1.5;
+  return window.__lector.lector.reproductor.datos.bloquesOidos;
+});
+bien(await t.hasta((n) => window.__lector.lector.reproductor.datos.bloquesOidos > n && window.__lector.lector.modo() === 'leyendo' && !document.getElementById('audio').paused, oidosAntes, 15000), 'si se pierde el aviso de fin de trozo, el vigilante pasa al siguiente y sigue leyendo');
+bien(/acabó sin avisar/.test(await L(() => window.__lector.construirInforme())), 'y queda anotado en el informe');
+
 seccion('Temporizador');
 await L(() => window.__lector.lector.ponerTemporizador(0.05));
 await espera(400);
 bien(/Se apagará dentro de/.test(await t.texto('#l-apagado')), 'la pantalla dice cuánto falta para apagarse');
-bien(await t.hastaModo('dormido', 8000), 'al cumplirse el tiempo la lectura se para');
-bien((await t.ultimoAviso()) === 'Temporizador: lectura en pausa.', 'y se avisa');
+bien(await t.hastaModo('pausado', 8000), 'al cumplirse el tiempo la lectura se para');
+await espera(900);
+bien((await t.ultimoAviso()) === 'Temporizador: lectura en pausa.', 'y se avisa, una sola vez');
 e = await t.estado();
-bien(!e.suena, 'tras el temporizador se suelta el sonido del todo');
+let gracia = await L(() => { const r = window.__lector.lector.reproductor; return { de: r.pausaDe, falta: r.pausaHasta - Date.now() }; });
+bien(e.suena && gracia.de === 'temporizador' && gracia.falta > 9 * 60000 && gracia.falta <= 10 * 60000, 'los cascos siguen respondiendo diez minutos, por si se quiere seguir');
 bien((await L(() => document.getElementById('l-temporizador').value)) === '0', 'la lista vuelve a «Apagado»');
+const uTemporizador = e.unidad;
+await t.accion('play');
+bien(await t.hastaModo('leyendo', 30000) && (await t.estado()).unidad >= uTemporizador - 1, 'con «reproducir» en los cascos sigue donde se paró');
+let otraVez = await L(() => { const x = window.__lector.lector.temporizador; return { tipo: x.tipo, minutos: x.minutos }; });
+bien(otraVez.tipo === 'minutos' && otraVez.minutos === 0.05, 'y el temporizador vuelve a contar el mismo tiempo (quien sigue desde los cascos puede estar durmiéndose)');
+await espera(500);
+bien(/^Temporizador puesto otra vez: /.test(await t.ultimoAviso()), `avisándolo: «${await t.ultimoAviso()}»`);
+bien(await t.hastaModo('pausado', 10000), 'cumplido otra vez, vuelve a parar');
+await trasSonido();
+await t.tocar('#l-pausa');
+bien(await t.hastaModo('leyendo', 30000), 'desde la pantalla también se sigue');
+otraVez = await L(() => window.__lector.lector.temporizador.tipo);
+bien(otraVez === 'no', 'pero ahí el temporizador queda apagado: quien toca la pantalla está despierto');
+await espera(1200);
+await L(() => window.__lector.lector.ponerTemporizador(0.03));
+await t.hastaModo('pausado', 8000);
+await L(() => window.__lector.lector.reproductor.armarPausa(400));   // como si ya hubieran pasado los diez minutos
+bien(await t.hastaModo('dormido', 4000) && !(await t.estado()).suena, 'pasados los diez minutos se suelta el sonido del todo');
+await espera(600);
+bien((await t.ultimoAviso()) === 'Temporizador: lectura en pausa.', 'sin más avisos');
 await trasSonido();
 await p.selectOption('#l-temporizador', 'capitulo');
 await espera(300);
@@ -305,10 +438,21 @@ const capAhora = (await t.estado()).capitulo;
 await L((c) => { const l = window.__lector.lector; l.irA(l.primeraUnidadDe(c + 1) - 2); }, capAhora);
 await t.tocar('#l-pausa');
 await t.hastaModo('leyendo');
-bien(await t.hastaModo('dormido', 60000), 'al acabar el capítulo se para');
+bien(await t.hastaModo('pausado', 60000), 'al acabar el capítulo se para');
+await espera(900);
 e = await t.estado();
 bien(e.capitulo === capAhora + 1, 'y queda al principio del capítulo siguiente');
 bien((await t.ultimoAviso()) === 'Fin del capítulo. Lectura en pausa por el temporizador.', 'avisando del motivo');
+gracia = await L(() => { const r = window.__lector.lector.reproductor; return { de: r.pausaDe, falta: r.pausaHasta - Date.now() }; });
+bien(e.suena && gracia.de === 'temporizador' && gracia.falta > 9 * 60000, 'y los cascos siguen respondiendo diez minutos');
+await t.accion('pause');   // el botón de los cascos, que en pausa manda «pausa»
+bien(await t.hastaModo('leyendo', 15000) && (await L(() => window.__lector.lector.temporizador.tipo)) === 'capitulo', 'al seguir desde los cascos, vuelve a quedar puesto «al acabar el capítulo»');
+await espera(1200);
+await L(() => window.__lector.lector.ponerTemporizador(0));
+await t.accion('pause');
+await t.hastaModo('pausado', 3000);
+await L(() => window.__lector.lector.reproductor.armarPausa(300));
+bien(await t.hastaModo('dormido', 4000), 'una pausa con tiempo, al cumplirse, suelta el sonido');
 
 seccion('La posición se guarda');
 await L(() => window.__lector.lector.guardarYa());
@@ -343,6 +487,11 @@ await p.selectOption('#aj-salto', '30');
 await espera(300);
 bien((await t.texto('#b-atras')).trim() === 'Atrás 30 segundos', 'al cambiar los segundos de salto cambian los botones');
 await p.selectOption('#aj-salto', '15');
+bien((await L(() => document.getElementById('aj-pausa').value)) === '0' && (await t.texto('#aj-pausa-nota')).length > 40, 'el ajuste de la pausa viene en «Siempre» y explica lo que hace');
+await p.selectOption('#aj-pausa', '60');
+bien(await L(() => window.__lector.ajustes.pausa === 60 && window.__lector.lector.reproductor.pausaViva === 3600000), 'al elegir «Durante una hora» la pausa pasa a durar viva una hora');
+await p.selectOption('#aj-pausa', '0');
+bien(await L(() => window.__lector.ajustes.pausa === 0 && window.__lector.lector.reproductor.pausaViva === Infinity), 'y de vuelta en «Siempre», sin límite');
 await p.selectOption('#aj-letra', '2');
 await espera(400);
 bien((await L(() => document.documentElement.dataset.letra)) === '2', 'el tamaño de la letra cambia');
@@ -495,12 +644,14 @@ await t.tocar('#b-volver');
 await t.hastaRuta('/menu');
 await t.tocar('#menu-ayuda');
 bien(await t.hastaRuta('/ayuda'), 'se abre');
-bien(/versión 2/i.test(await t.texto('#ay-version')), 'dice la versión');
+bien((await t.texto('#ay-version')).includes('versión ' + (await L(() => window.__lector.VERSION)) + '.'), 'dice la versión');
 const informe = await L(() => window.__lector.construirInforme());
 bien(/INFORME DEL LECTOR/.test(informe) && !/faro de los libros|Apuntes|Novela corta|Manual\.pdf/i.test(informe), 'el informe no lleva títulos de libros ni nombres de archivos');
 await t.captura('15-ayuda', true);
 
 seccion('Errores');
+const informeFinal = await L(() => window.__lector.construirInforme());
+bien(!/estaba parado sin motivo|no vuelve a sonar/.test(informeFinal), 'el vigilante de la lectura no ha tenido que empujar nada por error');
 bien(t.errores.length === 0, t.errores.length ? 'errores en la consola:\n      ' + t.errores.join('\n      ') : 'ningún error en la consola');
 await t.cerrar();
 fin();

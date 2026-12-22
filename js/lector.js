@@ -70,6 +70,8 @@ class Lector {
     this.recargas = 0;
     this.modoVisto = 'parado';
     this.relojDescanso = null;
+    this.ultimaSintesis = 0; // última vez que se pidió una frase al motor de voz
+    this.temporizadorCumplido = null; // lo que tenía puesto el temporizador que acaba de parar la lectura: minutos o 'capitulo'
   }
 
   // audio: el elemento <audio> de la página. decir(texto): aviso para el lector de pantalla.
@@ -83,23 +85,45 @@ class Lector {
       alTerminar: () => this.alTerminar(),
       alHacerBloque: (d) => this.medirRitmo(d),
     });
+    this.reproductor.ponerPausaViva((ajustes.pausa || 0) * 60000);
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.guardarYa(); });
     window.addEventListener('pagehide', () => this.guardarYa());
   }
 
+  // Minutos que una pausa mantiene la aplicación despierta (0: sin límite). Es un ajuste.
+  ponerPausaViva(minutos) {
+    ajustes.pausa = [10, 60].includes(minutos) ? minutos : 0;
+    guardarAjustes();
+    this.reproductor.ponerPausaViva(ajustes.pausa * 60000);
+  }
+
   // ---------- Descanso del motor de voz ----------
-  // El motor ocupa mucha memoria. Se suelta cuando no hace falta: en una pausa larga (así es menos fácil que
-  // el teléfono cierre la aplicación mientras descansa) y tras un rato sin leer. Al seguir se carga solo.
+  // El motor ocupa mucha memoria. Se suelta cuando no hace falta: al minuto de estar en pausa (así es menos
+  // fácil que el teléfono cierre la aplicación mientras espera, dure la pausa lo que dure), al soltar el sonido
+  // y tras un rato sin leer. Al seguir se carga solo; mientras tanto suena lo que ya estaba preparado.
 
   alCambiarElReproductor() {
     const modo = this.reproductor.modo;
     if (modo !== this.modoVisto) {
       this.modoVisto = modo;
       clearTimeout(this.relojDescanso);
-      if (modo === 'dormido') { if (!this.muestra) this.guardarYa(); this.descansar('pausa larga'); }
+      if (modo === 'dormido') { if (!this.muestra) this.guardarYa(); this.descansar('sonido soltado'); }
       else if (modo === 'parado' || modo === 'fin') this.relojDescanso = setTimeout(() => this.descansar('un minuto sin leer'), 60000);
+      else if (modo === 'pausado') this.relojDescanso = setTimeout(() => this.descansarEnPausa(), 60000);
     }
     this.emitir();
+  }
+
+  // En pausa: se suelta el motor cuando lleva un rato sin trabajar (ya ha preparado lo que viene). Se vuelve a
+  // mirar cada minuto, por si en la propia pausa se ha cambiado de sitio y ha habido que cargarlo otra vez.
+  descansarEnPausa() {
+    if (this.reproductor.modo !== 'pausado') return;
+    this.relojDescanso = setTimeout(() => this.descansarEnPausa(), 60000);
+    if (this.preparando || this.muestra || this.leerAlAbrir || this.reproductor.bombeando) return;
+    if (Date.now() - this.ultimaSintesis < 45000) return;
+    if (!this.motor.canal && !this.motor.fonemas) return;
+    this.motor.cerrar();
+    anotar('voz', 'motor de voz soltado (en pausa; al seguir se carga solo)');
   }
 
   descansar(motivo) {
@@ -310,7 +334,8 @@ class Lector {
     let nivel = 0;
     const ultimas = [];
     const pedir = async (texto, velocidad) => {
-      // El motor se suelta en las pausas largas: si no está, se carga antes de seguir.
+      this.ultimaSintesis = Date.now();
+      // El motor se suelta en las pausas: si no está, se carga antes de seguir.
       if (this.motor.modeloId !== v.modelo || !this.motor.canal) await this.motor.usar(v.modelo, voces.modelos[v.modelo]);
       const trabajo = this.motor.sintetizar(texto, { sid: v.sid, velocidad, pasos: PASOS_SUPERTONIC[nivel] });
       let reloj = null;
@@ -508,6 +533,7 @@ class Lector {
     if (this.muestra) return null;
     if (this.temporizador.tipo === 'capitulo') {
       this.ponerTemporizador(0, true);
+      this.temporizadorCumplido = 'capitulo';
       setTimeout(() => { this.guardarYa(); this.decir('Fin del capítulo. Lectura en pausa por el temporizador.'); this.emitir(); }, 0);
       return 'parar';
     }
@@ -630,6 +656,7 @@ class Lector {
   ponerTemporizador(valor, callado = false) {
     clearTimeout(this.relojTemporizador);
     this.relojTemporizador = null;
+    this.temporizadorCumplido = null;
     if (!valor) this.temporizador = { tipo: 'no', hasta: 0, minutos: 0 };
     else if (valor === 'capitulo') this.temporizador = { tipo: 'capitulo', hasta: 0, minutos: 0 };
     else {
@@ -645,11 +672,35 @@ class Lector {
     this.ponerTemporizador(0, true);
     if (this.preparando) this.pausar();
     else if (this.reproductor.activo() && !this.muestra) {
-      this.reproductor.apagar('temporizador');
-      this.guardarYa();
-      this.decir('Temporizador: lectura en pausa.');
+      const m = this.reproductor.modo;
+      if (m === 'leyendo' || m === 'esperando') {
+        // Queda en pausa. Los cascos siguen respondiendo diez minutos, por si se quiere seguir; después se suelta
+        // el sonido para que el teléfono descanse.
+        this.reproductor.pausar('temporizador');
+        this.temporizadorCumplido = t.minutos;
+        this.guardarYa();
+        this.decir('Temporizador: lectura en pausa.');
+      } else if (m === 'pausado') {
+        this.reproductor.acortarPausa();
+        this.temporizadorCumplido = t.minutos;
+      }
     }
     this.emitir();
+  }
+
+  // Seguir leyendo por orden de los cascos o de la pantalla de bloqueo. Si la lectura la acababa de parar el
+  // temporizador de apagado, el temporizador vuelve a contar lo mismo: quien sigue sin mirar la pantalla (o unos
+  // cascos que mandan la orden solos al quitárselos) no deja el libro leyendo toda la noche.
+  seguirDesdeCascos() {
+    const r = this.reproductor;
+    const otraVez = r.modo === 'pausado' && r.pausaDe === 'temporizador' && this.temporizador.tipo === 'no' ? this.temporizadorCumplido : null;
+    const sigue = this.reproducir();
+    if (sigue && otraVez) {
+      this.ponerTemporizador(otraVez);
+      anotar('voz', 'se sigue desde los cascos tras el temporizador: el temporizador vuelve a contar');
+      this.decir(otraVez === 'capitulo' ? 'Temporizador puesto otra vez: hasta acabar el capítulo.' : `Temporizador puesto otra vez: ${duracionHablada(otraVez * 60)}.`);
+    }
+    return sigue;
   }
 
   temporizadorHablado() {
