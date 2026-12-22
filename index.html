@@ -3,6 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>
+// Solo Android. En algunos navegadores (Samsung Internet), al pedir toda la pantalla (viewport-fit=cover) la página
+// se mete debajo de las barras del teléfono sin decir cuánto ocupan, y taparían el mando de abajo. Sin pedirla,
+// la página queda siempre entre las dos. Aprendido en Ajedrez en vivo (versión 82). En iPhone no cambia nada.
+if (/Android|SamsungBrowser/i.test(navigator.userAgent) || (/Linux/i.test(navigator.platform || '') && navigator.maxTouchPoints > 1)) {
+  document.querySelector('meta[name="viewport"]').setAttribute('content', 'width=device-width, initial-scale=1');
+}
+</script>
 <title>Lector: prueba de voces</title>
 <meta name="description" content="Prueba de voces en español que funcionan sin internet, para un lector de libros en voz alta.">
 <meta name="theme-color" content="#0f2230">
@@ -23,44 +31,42 @@
 </header>
 
 <main>
-  <section class="lectura" aria-labelledby="t-lectura">
+  <section class="lectura">
     <h2 id="t-lectura">Lectura</h2>
-    <p id="estado" class="estado" role="status" aria-live="polite" aria-atomic="true">Elige una voz de las listas de abajo.</p>
+    <p id="estado" class="estado">Elige una voz de las listas de abajo.</p>
     <p id="detalle" class="detalle"></p>
     <div class="pareja">
       <button type="button" id="b-parte-ant">Parte anterior</button>
       <button type="button" id="b-parte-sig">Parte siguiente</button>
     </div>
-    <label class="campo" for="velocidad">Velocidad de la voz</label>
-    <select id="velocidad"></select>
+    <span class="campo" aria-hidden="true">Velocidad de la voz</span>
+    <select id="velocidad" aria-label="Velocidad de la voz"></select>
     <button type="button" id="b-detener" class="discreto">Detener la lectura</button>
   </section>
 
-  <section aria-labelledby="t-voces">
+  <section>
     <h2 id="t-voces">Voces que se descargan</h2>
     <p>Se guardan en el teléfono y funcionan sin internet. Toca una voz: si hace falta se descarga, y empieza a leer por la parte en la que estés.</p>
     <div id="grupos"></div>
     <button type="button" id="b-todas" class="discreto"></button>
   </section>
 
-  <section aria-labelledby="t-telefono">
+  <section>
     <h2 id="t-telefono">Voces del teléfono</h2>
     <p id="nota-telefono">Buscando las voces en español que el teléfono deja usar.</p>
     <div id="voces-telefono"></div>
   </section>
 
-  <section aria-labelledby="t-comprobar">
+  <section>
     <h2 id="t-comprobar">Qué comprobar</h2>
-    <ul class="pasos">
-      <li>Sin internet: descarga antes la voz, activa el modo avión, cierra la aplicación del todo y ábrela otra vez.</li>
-      <li>Pantalla bloqueada: con una voz leyendo, bloquea el teléfono y escucha un par de minutos.</li>
-      <li>Cascos: pausa y continuar. Pista siguiente y pista anterior cambian de parte.</li>
-      <li>Pausa larga: pausa desde los cascos, espera un minuto con la pantalla bloqueada y pulsa continuar.</li>
-    </ul>
+    <p>Sin internet: descarga antes la voz, activa el modo avión, cierra la aplicación del todo y ábrela otra vez.</p>
+    <p>Pantalla bloqueada: con una voz leyendo, bloquea el teléfono y escucha un par de minutos.</p>
+    <p>Cascos: prueba pausa y continuar. Pista siguiente y pista anterior cambian de parte.</p>
+    <p>Pausa larga: pausa desde los cascos, espera un minuto con la pantalla bloqueada y pulsa continuar.</p>
     <p id="guardada" class="detalle"></p>
   </section>
 
-  <section aria-labelledby="t-informe">
+  <section>
     <h2 id="t-informe">Informe</h2>
     <p>Al terminar, envíame el informe. Cuenta cómo ha ido cada voz en este teléfono: velocidad, cortes y botones recibidos. No lleva nada personal.</p>
     <button type="button" id="b-compartir">Compartir el informe</button>
@@ -75,6 +81,9 @@
   <button type="button" id="b-pausa" class="principal">Pausa</button>
   <button type="button" id="b-adelante">Adelante 15 segundos</button>
 </div>
+
+<!-- Lo que el lector de pantalla dice solo. No se ve: el mismo texto está a la vista en «estado». -->
+<div id="aviso" class="solo-lector" role="status" aria-live="polite"></div>
 
 <audio id="audio" preload="auto" playsinline></audio>
 <script type="module" src="js/app.js?v=1"></script>

@@ -1,5 +1,5 @@
 // Prueba de la página entera en un navegador sin pantalla (tamaño de iPhone).
-// Uso: node pruebas/pagina.mjs [carpeta de capturas]
+// Uso: node pruebas/pagina.mjs [carpeta de capturas] [aparato simulado, por ejemplo "Pixel 7"]
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 const require = createRequire('/opt/npm-tools/node_modules/');
@@ -12,7 +12,9 @@ const bien = (cond, texto) => { if (!cond) fallos++; console.log((cond ? '  bien
 const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 const navegador = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
-const contexto = await navegador.newContext({ ...devices['iPhone 13'], locale: 'es-ES' });
+const aparato = process.argv[3] || 'iPhone 13';
+const esApple = /iPhone|iPad/.test(aparato);
+const contexto = await navegador.newContext({ ...devices[aparato], locale: 'es-ES' });
 await contexto.addInitScript(() => {
   // Guarda las acciones de los cascos para poder «pulsarlas» desde la prueba.
   window.__acciones = {};
@@ -56,6 +58,13 @@ await pagina.goto('http://127.0.0.1:8765/');
 await pagina.waitForFunction(() => window.__lector && window.__lector.modelos, null, { timeout: 30000 });
 bien((await pagina.locator('button.voz').count()) >= 17, 'hay botones para las 17 voces');
 bien(await pagina.locator('h1').innerText() === 'Prueba de voces', 'título');
+{
+  const vista = await pagina.evaluate(() => document.querySelector('meta[name="viewport"]').content);
+  bien(esApple ? vista.includes('viewport-fit=cover') : !vista.includes('viewport-fit'), esApple ? 'en iPhone ocupa toda la pantalla y respeta sus márgenes' : 'en Android no se mete debajo de las barras del teléfono');
+  const mando = await pagina.locator('.mando').boundingBox();
+  const alto = await pagina.evaluate(() => window.innerHeight);
+  bien(mando && Math.abs(mando.y + mando.height - alto) < 1.5, 'el mando queda pegado al borde de abajo y entero a la vista');
+}
 await pagina.screenshot({ path: `${capturas}/01-inicio.png`, fullPage: true });
 await hasta(async () => (await pagina.locator('#guardada').innerText()).includes('ya está guardada'), 60000, 'guardado sin conexión');
 bien((await pagina.locator('#guardada').innerText()).includes('ya está guardada'), 'la aplicación queda guardada para usarla sin internet');
@@ -63,7 +72,18 @@ bien((await pagina.locator('#guardada').innerText()).includes('ya está guardada
 console.log('2. Elegir una voz Piper: descarga, carga y lee');
 const boton = pagina.locator('button.voz', { hasText: 'Dave, hombre, España' });
 const t0 = Date.now();
+// VoiceOver, en el iPhone, repite a veces el toque mientras el sonido arranca: se da dos veces seguidas.
 await boton.click();
+const registro = () => pagina.evaluate(() => window.__lector.construirInforme());
+if (esApple) {
+  await boton.evaluate((b) => b.click());
+  bien((await registro()).includes('no atendido (voz): el sonido estaba arrancando'), 'un segundo toque mientras arranca el sonido no se atiende');
+}
+bien((await registro()).split('descarga: empieza piper-davefx').length === 2, 'la descarga empieza una sola vez');
+bien(await hasta(async () => (await registro()).includes('arranque del sonido:'), 5000, 'arranque del sonido'), 'el arranque del sonido queda apuntado: ' + ((await registro()).match(/arranque del sonido: [^\n]*/) || [''])[0]);
+if (esApple) bien((await registro()).includes('lector de pantalla devuelto al botón') && await boton.evaluate((b) => document.activeElement === b), 'tras el arranque, el foco vuelve al botón pulsado');
+else bien(!(await registro()).includes('lector de pantalla devuelto'), 'fuera de iPhone no se toca el foco');
+bien((await registro()).includes('sesión de audio') || await pagina.evaluate(() => !navigator.audioSession), 'la sesión de audio se fija con el primer toque, no al abrir');
 bien(await hasta(async () => (await modo()) === 'leyendo', 90000, 'leyendo'), `empieza a leer (${((Date.now() - t0) / 1000).toFixed(1)} s desde el toque, con descarga)`);
 bien((await boton.innerText()).includes('Leyendo ahora'), 'el botón de la voz dice «Leyendo ahora»');
 let e1 = await estado(); await espera(1200); let e2 = await estado();
@@ -74,6 +94,14 @@ await pagina.screenshot({ path: `${capturas}/02-leyendo.png`, fullPage: false })
 console.log('3. Pausa y continuar');
 await pagina.locator('#b-pausa').click();
 bien((await modo()) === 'pausado', 'pasa a pausa');
+// El aviso «En pausa.» se ve en «estado» y se dice por la zona de avisos (un párrafo nuevo cada vez).
+const avisoDicho = () => pagina.evaluate(() => { const z = document.getElementById('aviso'); return { n: z.children.length, texto: z.textContent.replace(/\u200B/g, ''), vivo: z.getAttribute('aria-live'), fijo: getComputedStyle(z).position }; });
+bien(await hasta(async () => (await avisoDicho()).texto === 'En pausa.', 3000, 'aviso de pausa'), 'el lector de pantalla recibe el aviso «En pausa.»');
+{
+  const z = await avisoDicho();
+  bien(z.n === 1 && z.vivo === 'polite' && (await pagina.locator('#estado').innerText()) === 'En pausa.' && !(await pagina.locator('#estado').getAttribute('aria-live')), 'un solo aviso; el texto a la vista no se dice dos veces');
+  bien(esApple ? z.fijo === 'absolute' : z.fijo === 'fixed', esApple ? 'en iPhone la zona de avisos no se ve ni estorba' : 'en Android la zona de avisos queda fija dentro de la pantalla');
+}
 bien((await pagina.locator('#b-pausa').innerText()) === 'Continuar', 'el botón pasa a llamarse Continuar');
 await espera(600);
 e1 = await estado();
@@ -156,6 +184,23 @@ bien(await pagina.evaluate(() => /^Parte /.test(window.__dichas[window.__dichas.
 await st.click();
 bien(await hasta(async () => (await modo()) === 'leyendo', 60000, 'vuelta a supertonic'), 'al volver a una voz local, lee');
 bien(await pagina.evaluate(() => window.__lector.telefono.modo === 'parado'), 'y la voz del teléfono queda parada');
+
+console.log('7 ter. Plan B si el teléfono rechaza el sonido');
+await pagina.evaluate(() => document.getElementById('audio').dispatchEvent(new Event('error')));
+bien(await pagina.evaluate(() => window.__lector.reproductor.usarDatos === true), 'un error del reproductor activa la forma alternativa');
+bien(await hasta(async () => (await modo()) === 'leyendo' && (await pagina.evaluate(() => document.getElementById('audio').src.startsWith('data:audio/wav'))), 90000, 'leyendo con datos incrustados'), 'y la lectura sigue con el sonido incrustado');
+// Se mira dos veces seguidas mientras suena un bloque incrustado: el segundo tiene que ir más adelante.
+// (Con una voz lenta, el bloque del título dura un segundo y luego toca esperar: por eso no vale un tiempo fijo.)
+const avanzaIncrustado = () => pagina.evaluate(async () => {
+  const a = document.getElementById('audio');
+  const r = window.__lector.reproductor;
+  if (r.modo !== 'leyendo' || a.paused || !a.src.startsWith('data:audio/wav')) return false;
+  const origen = a.src;
+  const t = a.currentTime;
+  await new Promise((ok) => setTimeout(ok, 300));
+  return a.src === origen && !a.paused && a.currentTime > t + 0.1;
+});
+bien(await hasta(avanzaIncrustado, 90000, 'el sonido incrustado avanza'), 'el sonido avanza también así');
 
 console.log('8. Informe y parada');
 const informe = await pagina.evaluate(() => window.__lector.construirInforme());

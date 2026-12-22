@@ -50,6 +50,12 @@ section + section { border-top: 1px solid var(--agua); margin-top: 1.5rem; }
 
 p { margin: 0 0 0.9rem; }
 
+/* Zona de avisos para el lector de pantalla. En Android queda siempre dentro de la pantalla (un punto
+   transparente): TalkBack puede no decir lo que cambia fuera de lo visible. */
+.solo-lector { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.solo-lector p { margin: 0; }
+html.android #aviso { position: fixed; top: 0; left: 0; clip-path: none; opacity: 0.01; pointer-events: none; }
+
 .detalle { color: var(--bruma); font-size: 1.05rem; }
 .detalle:empty { display: none; }
 
@@ -98,7 +104,12 @@ button.discreto {
 button.voz { background: var(--agua); color: var(--papel); border-color: var(--orilla); }
 button.voz .sub { display: block; font-weight: 400; font-size: 1rem; color: var(--bruma); }
 button.voz[data-estado="lista"] { border-color: var(--bruma); }
-button.voz[data-estado="descargando"] { border-style: dashed; border-color: var(--faro); }
+button.voz[data-estado="descargando"] {
+  border-style: dashed;
+  border-color: var(--faro);
+  /* El avance de la descarga se pinta de izquierda a derecha, sin tocar el texto del botón. */
+  background: linear-gradient(to right, var(--orilla) 0, var(--orilla) var(--avance, 0%), var(--agua) var(--avance, 0%), var(--agua) 100%);
+}
 button.voz[data-estado="leyendo"] { background: var(--faro); color: var(--noche); border-color: var(--faro-fuerte); }
 button.voz[data-estado="leyendo"] .sub { color: var(--noche); }
 
@@ -106,8 +117,6 @@ button.voz[data-estado="leyendo"] .sub { color: var(--noche); }
 
 .campo { display: block; font-weight: 600; margin: 0.4rem 0 0.35rem; }
 
-.pasos { margin: 0 0 1rem; padding-left: 1.3rem; }
-.pasos li { margin-bottom: 0.55rem; }
 
 .mando {
   position: fixed;

@@ -11,3 +11,9 @@ Versión 1 (22/12/2026). Prueba de voces.
 - Voces guardadas en el teléfono (IndexedDB) por trozos de 20 megas, con comprobación de cada trozo.
 - Servicio sin conexión propio (la aplicación se guarda en IndexedDB, no en la caché del navegador).
 - Informe para compartir: aparato, voces, tiempos de síntesis con la página a la vista y oculta, huecos, botones recibidos.
+- Arranque del sonido en iPhone, con lo aprendido en Ajedrez en vivo: la sesión de audio se fija con el primer toque;
+  mientras el sonido arranca no se atienden toques repetidos; los avisos esperan a que termine y el foco vuelve al
+  botón pulsado. El botón de una voz no cambia de texto durante la descarga (el avance se ve pintado en el botón).
+- Avisos para el lector de pantalla por una zona propia (en Android, fija dentro de la pantalla). En Android la
+  página no se mete debajo de las barras del teléfono.
+- Publicada el 22/12/2026, a petición de Daniel, en https://gmpulvett.github.io/lector/ (repositorio gmpulvett/lector).

@@ -33,7 +33,11 @@ export class Reproductor {
     this.posPendiente = 0;
     this.posPausa = null;
     this.temporizadorPausa = null;
-    this.silencio = URL.createObjectURL(wavCasiMudo());
+    this.silencioBlob = wavCasiMudo();
+    this.silencio = URL.createObjectURL(this.silencioBlob);
+    this.usarDatos = false;    // plan B: si el teléfono no acepta el sonido por enlace interno, se le pasa incrustado
+    this.ultimoAvance = -1e9;  // última vez que el sonido avanzó de verdad (reloj de la página)
+    this.enArranque = null;    // promesa mientras el sonido arranca en frío
     this.datos = this.datosNuevos();
     this.enlazarAudio();
   }
@@ -71,6 +75,39 @@ export class Reproductor {
     this.alCambiar(this.estado());
   }
 
+  // ---------- Arranque en frío ----------
+
+  // La primera vez que suena algo, o tras un rato callado, el iPhone cambia su modo de audio: tarda unas
+  // décimas, corta lo que el lector de pantalla iba a decir y le hace perder su sitio (visto con VoiceOver
+  // en otra aplicación de Daniel). Quien quiera avisar de algo o devolver el foco justo después espera a
+  // esta promesa: se cumple cuando el sonido avanza de verdad, con los milisegundos que ha tardado, o a
+  // los tres segundos pase lo que pase. Hay que llamarlo justo antes de cada play().
+  vigilarArranque() {
+    const t0 = performance.now();
+    if (this.enArranque || t0 - this.ultimoAvance < 1500) return;
+    const a = this.audio;
+    this.enArranque = new Promise((ok) => {
+      let fuente = null;
+      let desde = 0;
+      const mirar = () => {
+        const pasa = performance.now() - t0;
+        // Avanza de verdad cuando el reloj del sonido se mueve con la misma fuente puesta.
+        if (a.src !== fuente) { fuente = a.src; desde = a.currentTime; }
+        const anda = !a.paused && a.currentTime > desde + 0.04;
+        if (!anda && pasa <= 3000) { setTimeout(mirar, 40); return; }
+        if (anda) this.ultimoAvance = performance.now();
+        // Un respiro más: cuando el reloj ya anda, al iPhone aún le queda terminar el cambio de modo.
+        setTimeout(() => {
+          const ms = Math.round(performance.now() - t0);
+          this.enArranque = null;
+          anotar('audio', `arranque del sonido: ${ms} ms${anda ? '' : ' (sin confirmar que suene)'}`);
+          ok(ms);
+        }, pasa > 250 ? 350 : 60);
+      };
+      setTimeout(mirar, 40);
+    });
+  }
+
   // ---------- Sonido de fondo para mantener viva la página ----------
 
   // Hay que llamarlo dentro del toque del usuario: desbloquea el <audio> para todo lo demás.
@@ -82,6 +119,7 @@ export class Reproductor {
     a.src = this.silencio;
     a.defaultPlaybackRate = 1;
     a.playbackRate = 1;
+    this.vigilarArranque();
     const p = a.play();
     if (p && p.catch) p.catch((e) => { if (e.name !== 'AbortError') anotar('audio', 'no arranca el sonido de fondo: ' + e.name); });
   }
@@ -131,9 +169,24 @@ export class Reproductor {
     this.avisar();
   }
 
+  liberar(b) {
+    if (b.url && b.url.startsWith('blob:')) URL.revokeObjectURL(b.url);
+    b.url = null;
+  }
+
   liberarBloques() {
-    for (const b of this.bloques) if (b.url) { URL.revokeObjectURL(b.url); b.url = null; }
+    for (const b of this.bloques) this.liberar(b);
     this.bloques = [];
+  }
+
+  aEnlace(blob) {
+    if (!this.usarDatos) return Promise.resolve(URL.createObjectURL(blob));
+    return new Promise((ok, mal) => {
+      const lector = new FileReader();
+      lector.onload = () => ok(lector.result);
+      lector.onerror = () => mal(lector.error || new Error('no se pudo preparar el sonido'));
+      lector.readAsDataURL(blob);
+    });
   }
 
   // ---------- Síntesis por delante ----------
@@ -199,7 +252,9 @@ export class Reproductor {
     let pos = 0;
     for (const t of trozos) { junto.set(t.voz, pos); pos += t.voz.length + t.pausa; }
     const w = aWav(junto, frecuencia, { ganancia: this.fuente.ganancia || 1 });
-    b.url = URL.createObjectURL(w.blob);
+    const enlace = await this.aEnlace(w.blob);
+    if (g !== this.tanda) { const e = new Error('cancelado'); e.cancelado = true; throw e; }
+    b.url = enlace;
     b.dur = w.duracion;
     b.velocidad = velocidad;
     b.estado = 2;
@@ -210,7 +265,7 @@ export class Reproductor {
     for (let i = this.actual - 1; i >= 0; i--) {
       const b = this.bloques[i];
       if (b.estado !== 2) continue;
-      if (atras >= ATRAS) { URL.revokeObjectURL(b.url); b.url = null; b.estado = 0; b.dur = 0; }
+      if (atras >= ATRAS) { this.liberar(b); b.estado = 0; b.dur = 0; }
       else atras += b.dur;
     }
   }
@@ -253,6 +308,7 @@ export class Reproductor {
     a.playbackRate = ritmo;
     const tocar = () => {
       if (g !== this.generacion || this.actual !== i || this.modo !== 'leyendo') return;
+      this.vigilarArranque();
       const p = a.play();
       if (p && p.catch) p.catch((e) => this.falloAlSonar(e, i, g));
     };
@@ -399,7 +455,7 @@ export class Reproductor {
     // Lo que ya suena se ajusta al momento; lo preparado más allá del bloque siguiente se rehace.
     this.tanda++;
     this.bloques.forEach((b, i) => {
-      if (i > this.actual + 1 && b.estado === 2) { URL.revokeObjectURL(b.url); b.url = null; b.estado = 0; b.dur = 0; }
+      if (i > this.actual + 1 && b.estado === 2) { this.liberar(b); b.estado = 0; b.dur = 0; }
       else if (b.estado === 1) b.estado = 0;
     });
     if (this.modo === 'leyendo' && this.clase === 'bloque') {
@@ -422,6 +478,9 @@ export class Reproductor {
       this.datos.finAnterior = performance.now();
       this.datos.esperaDesde = 0;
       this.sonar(this.actual + 1, 0);
+    });
+    a.addEventListener('timeupdate', () => {
+      if (!a.paused && a.currentTime > 0.03) this.ultimoAvance = performance.now();
     });
     a.addEventListener('playing', () => {
       if (this.clase !== 'bloque') return;
@@ -461,6 +520,23 @@ export class Reproductor {
     a.addEventListener('error', () => {
       const e = a.error;
       anotar('audio', `error del reproductor (${e ? e.code : '?'}) con «${this.clase}»`);
+      if (this.usarDatos || this.clase === 'nada') return;
+      // Plan B: pasar el sonido incrustado en vez de por enlace interno, y rehacer lo preparado.
+      this.usarDatos = true;
+      anotar('audio', 'se cambia a la forma alternativa de pasar el sonido al reproductor');
+      this.tanda++;
+      for (const b of this.bloques) { if (b.estado === 2) this.liberar(b); b.estado = 0; b.dur = 0; }
+      const estaba = this.clase;
+      this.clase = 'nada';
+      this.aEnlace(this.silencioBlob).then((enlace) => {
+        this.silencio = enlace;
+        if (!this.activo()) return;
+        if (this.modo === 'leyendo') { this.modo = 'esperando'; this.posPendiente = 0; this.datos.salto = true; }
+        if (this.modo !== 'dormido') this.mantenerVivo();
+        void estaba;
+        this.avisar();
+        this.bombear();
+      }, () => {});
     });
     a.addEventListener('stalled', () => { if (this.clase === 'bloque') anotar('audio', 'el sonido se ha atascado'); });
   }

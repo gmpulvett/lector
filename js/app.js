@@ -13,6 +13,10 @@ import { anotar, guardarYa, lineasDelRegistro } from './informe.js';
 const VERSION = 1;
 const $ = (id) => document.getElementById(id);
 const megas = (bytes) => Math.round(bytes / 1e6);
+// iPhone y iPad (el iPad se presenta como un Mac con pantalla táctil).
+const ES_APPLE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const ES_ANDROID = /Android/i.test(navigator.userAgent);
+if (ES_ANDROID) document.documentElement.classList.add('android');
 
 // ---------- Texto que se lee ----------
 
@@ -34,6 +38,10 @@ let bajandoTodas = false;
 let ultimaParte = 0;
 let modoAnterior = 'parado';
 let vocesTel = [];
+let etiquetaDescarga = '';
+let sesionPuesta = false;
+let turnoDecir = 0;
+let vueltaDecir = 0;
 const botones = new Map();
 const botonesTel = new Map();
 
@@ -53,10 +61,66 @@ function lector() {
 // ---------- Avisos ----------
 
 // Mensaje corto que el lector de pantalla dice solo. Se usa poco, para no pisar la lectura.
+// Queda escrito a la vista en «estado» y se dice por la zona de avisos, igual que en Ajedrez en vivo:
+// cada aviso entra como un párrafo nuevo (así se dice aunque el texto sea el mismo de antes) y, en
+// Android, como pronto 200 ms después del toque, porque TalkBack aún está atendiendo la pulsación.
+// Si el sonido está arrancando se espera a que termine: en el iPhone, lo que el lector de pantalla
+// dice durante ese cambio de modo se corta o se pierde.
 function decir(texto) {
-  const el = $('estado');
-  el.textContent = '';
-  setTimeout(() => { el.textContent = texto; }, 60);
+  const zona = $('aviso');
+  const mio = ++turnoDecir;
+  ponerTexto($('estado'), texto);
+  const poner = () => {
+    if (mio !== turnoDecir) return;
+    if (zona.firstChild) zona.replaceChildren();
+    setTimeout(() => {
+      if (mio !== turnoDecir) return;
+      const p = document.createElement('p');
+      p.textContent = texto + (++vueltaDecir % 2 ? '\u200B' : '');
+      zona.replaceChildren(p);
+    }, ES_ANDROID ? 200 : 80);
+  };
+  if (reproductor.enArranque) reproductor.enArranque.then(poner);
+  else poner();
+}
+
+function ponerTexto(el, texto) {
+  if (el.textContent !== texto) el.textContent = texto;
+}
+
+// ---------- Arranque del sonido en iPhone ----------
+// Aprendido en «Ajedrez en vivo» con el iPhone de Daniel: al arrancar el sonido el sistema cambia de modo
+// de audio; VoiceOver repite a veces el toque al no ver respuesta y deja su cursor fuera del botón («web»).
+
+// La sesión de audio se fija una sola vez y justo antes del primer sonido, dentro del toque.
+function sesionDeAudio() {
+  if (sesionPuesta) return;
+  sesionPuesta = true;
+  if (!navigator.audioSession) return;
+  try { navigator.audioSession.type = 'playback'; } catch (e) { /* nada */ }
+  anotar('sistema', 'sesión de audio: ' + navigator.audioSession.type);
+}
+
+// Toque que llega mientras el sonido arranca: no se atiende.
+function toqueDeSobra(que) {
+  if (!ES_APPLE || !reproductor.enArranque) return false;
+  anotar('toque', `no atendido (${que}): el sonido estaba arrancando`);
+  return true;
+}
+
+// Cuando el sonido ha terminado de arrancar, el lector de pantalla vuelve al botón pulsado,
+// si sigue en él o se ha quedado sin sitio.
+function trasArranque(boton) {
+  const arranque = reproductor.enArranque;
+  if (!arranque || !ES_APPLE || !boton) return;
+  arranque.then(() => {
+    if (!boton.isConnected) return;
+    const a = document.activeElement;
+    if (a && a !== document.body && a !== boton) return;
+    boton.blur();
+    boton.focus({ preventScroll: true });
+    anotar('toque', 'lector de pantalla devuelto al botón tras arrancar el sonido');
+  });
 }
 
 function legible(e) {
@@ -75,11 +139,11 @@ function estadoDeVoz(v) {
     const m = reproductor.modo;
     return ['leyendo', m === 'pausado' || m === 'dormido' ? 'En pausa.' : 'Leyendo ahora.'];
   }
-  if (enDescarga.has(v.modelo)) return ['descargando', `Descargando, ${enDescarga.get(v.modelo)} por ciento.`];
+  if (enDescarga.has(v.modelo)) return ['descargando', 'Descargando.'];
   if (completos.has(v.modelo)) return ['lista', 'Descargada.'];
   const m = modelos && modelos[v.modelo];
   if (!m) return ['falta', ''];
-  return ['falta', v.grupo === 'supertonic' ? `Sin descargar. ${megas(m.bytes)} megas para las diez voces.` : `Sin descargar, ${megas(m.bytes)} megas.`];
+  return ['falta', v.grupo === 'supertonic' ? 'Sin descargar.' : `Sin descargar, ${megas(m.bytes)} megas.`];
 }
 
 function pintarVoces() {
@@ -89,6 +153,11 @@ function pintarVoces() {
     const [estado, texto] = estadoDeVoz(v);
     if (b.dataset.estado !== estado) b.dataset.estado = estado;
     if (b.sub.textContent !== texto) b.sub.textContent = texto;
+    // El avance de la descarga se ve en el propio botón, sin cambiarle el texto (el porcentaje va en el detalle).
+    const avance = estado === 'descargando' ? enDescarga.get(v.modelo) + '%' : '';
+    if (b.style.getPropertyValue('--avance') !== avance) {
+      if (avance) b.style.setProperty('--avance', avance); else b.style.removeProperty('--avance');
+    }
   }
   for (const [uri, b] of botonesTel) {
     const leyendo = vozActiva === 'tel:' + uri && telefono.activo();
@@ -110,10 +179,12 @@ function pintar() {
   const l = lector();
   const e = l.estado();
   if (l.activo()) ultimaParte = e.parte;
-  $('b-pausa').textContent = e.modo === 'pausado' || e.modo === 'dormido' ? 'Continuar' : 'Pausa';
-  $('detalle').textContent = l.activo()
-    ? `${plan.titulos[e.parte]}, de ${plan.partes}. Voz: ${e.etiqueta}.`
-    : `La voz que elijas empezará por: ${plan.titulos[ultimaParte].toLowerCase()}.`;
+  ponerTexto($('b-pausa'), e.modo === 'pausado' || e.modo === 'dormido' ? 'Continuar' : 'Pausa');
+  let detalle;
+  if (l.activo()) detalle = `${plan.titulos[e.parte]}, de ${plan.partes}. Voz: ${e.etiqueta}.`;
+  else if (enDescarga.size) detalle = `Descargando ${etiquetaDescarga}: ${[...enDescarga.values()][0]} por ciento.`;
+  else detalle = `La voz que elijas empezará por: ${plan.titulos[ultimaParte].toLowerCase()}.`;
+  ponerTexto($('detalle'), detalle);
   if (e.modo !== modoAnterior) {
     if (e.modo === 'pausado') decir('En pausa.');
     else if (e.modo === 'dormido') decir('En pausa. Para seguir, toca Continuar.');
@@ -146,7 +217,7 @@ function montarVoces() {
     zona.append(h, p);
     for (const v of VOCES.filter((x) => x.grupo === g.id)) {
       const b = crearBoton(v.nombre);
-      b.addEventListener('click', () => elegirVoz(v));
+      b.addEventListener('click', () => { if (!toqueDeSobra('voz')) elegirVoz(v); });
       botones.set(v.id, b);
       zona.append(b);
     }
@@ -181,7 +252,8 @@ async function descargar(idModelo, etiqueta, prefijo = '') {
   let dicho = 0;
   let pintado = -10;
   enDescarga.set(idModelo, 0);
-  pintarVoces();
+  etiquetaDescarga = etiqueta;
+  pintar();
   decir(`${prefijo}Descargando ${etiqueta}, ${megas(modelo.bytes)} megas.`);
   anotar('descarga', `empieza ${idModelo} (${megas(modelo.bytes)} megas)`);
   const t0 = performance.now();
@@ -191,7 +263,7 @@ async function descargar(idModelo, etiqueta, prefijo = '') {
       alProgreso: (hechos, total) => {
         const pc = Math.min(99, Math.floor((100 * hechos) / total));
         enDescarga.set(idModelo, pc);
-        if (pc >= pintado + 5) { pintado = pc; pintarVoces(); }
+        if (pc >= pintado + 5) { pintado = pc; pintar(); }
         const cuarto = Math.floor(pc / 25);
         if (cuarto > dicho) { dicho = cuarto; decir(`${etiqueta}: ${cuarto * 25} por ciento.`); }
       },
@@ -200,7 +272,7 @@ async function descargar(idModelo, etiqueta, prefijo = '') {
     anotar('descarga', `${idModelo} guardada en ${((performance.now() - t0) / 1000).toFixed(0)} s`);
   } finally {
     enDescarga.delete(idModelo);
-    pintarVoces();
+    pintar();
   }
 }
 
@@ -233,7 +305,9 @@ async function elegirVoz(v) {
   if (cancelar) cancelar.abort();
   bajandoTodas = false;
   pararLecturas('cambio de voz');
+  sesionDeAudio();
   reproductor.mantenerVivo(); // dentro del toque: deja el sonido desbloqueado para lo que venga
+  trasArranque(botones.get(v.id));
   vozActiva = v.id;
   preparando = true;
   anotar('voz', `elegida «${v.nombre}»`);
@@ -276,7 +350,9 @@ function elegirVozTelefono(v) {
   if (cancelar) cancelar.abort();
   bajandoTodas = false;
   pararLecturas('cambio de voz');
+  sesionDeAudio();
   reproductor.mantenerVivo();
+  trasArranque(botonesTel.get(v.voiceURI));
   preparando = false;
   vozActiva = 'tel:' + v.voiceURI;
   telefono.empezar({ plan, voz: v, desdeParte: parte });
@@ -295,7 +371,7 @@ async function descargarTodas() {
   if (!faltan.length) { decir('Todas las voces están descargadas.'); return; }
   bajandoTodas = true;
   const miTurno = ++turno;
-  if (!lector().activo()) reproductor.mantenerVivo(); // para que siga aunque se bloquee la pantalla
+  if (!lector().activo()) { sesionDeAudio(); reproductor.mantenerVivo(); } // para que siga aunque se bloquee la pantalla
   pintarVoces();
   try {
     for (let i = 0; i < faltan.length; i++) {
@@ -381,10 +457,6 @@ function prepararCascos() {
     } catch (e) { /* acción no admitida */ }
   }
   anotar('sistema', 'acciones de cascos admitidas: ' + puestas.join(', '));
-  if (navigator.audioSession) {
-    try { navigator.audioSession.type = 'playback'; } catch (e) { /* nada */ }
-    anotar('sistema', 'sesión de audio: ' + navigator.audioSession.type);
-  }
 }
 
 // ---------- Voces del teléfono ----------
@@ -405,7 +477,7 @@ async function montarVocesTelefono() {
   $('nota-telefono').textContent = 'Las que trae el teléfono. No se descargan y sirven para comparar. Puede que el sistema las corte con la pantalla bloqueada: eso es parte de la prueba.';
   for (const v of vocesTel) {
     const b = crearBoton(describirVoz(v));
-    b.addEventListener('click', () => elegirVozTelefono(v));
+    b.addEventListener('click', () => { if (!toqueDeSobra('voz del teléfono')) elegirVozTelefono(v); });
     botonesTel.set(v.voiceURI, b);
     zona.append(b);
   }
@@ -510,7 +582,11 @@ async function arrancar() {
   anotar('sistema', `PÁGINA ABIERTA. Versión ${VERSION}, desde ${desdeElIcono() ? 'el icono' : 'el navegador'}, ${navigator.onLine ? 'con' : 'sin'} conexión`);
   montarVoces();
   $('version').textContent = `Versión ${VERSION} de la prueba.`;
-  $('b-pausa').addEventListener('click', () => orden('alternar'));
+  $('b-pausa').addEventListener('click', () => {
+    if (toqueDeSobra('pausa')) return;
+    orden('alternar');
+    trasArranque($('b-pausa'));
+  });
   $('b-atras').addEventListener('click', () => orden('atras'));
   $('b-adelante').addEventListener('click', () => orden('adelante'));
   $('b-parte-ant').addEventListener('click', () => orden('parte-anterior'));
