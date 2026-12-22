@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Prueba de formatos</title></head><body>
+<p>Banco de pruebas de los formatos de libro. Lo usa pruebas/formatos.mjs.</p>
+<script type="module">
+import { leerArchivo, formatoDe } from '../js/importar.js';
+window.leer = async (archivo, nombre) => {
+  const datos = await (await fetch('libros/' + archivo)).arrayBuffer();
+  const t0 = performance.now();
+  const progreso = [];
+  try {
+    const libro = await leerArchivo(new File([datos], nombre || archivo), { alProgreso: (p) => progreso.push(p) });
+    return { bien: true, ms: Math.round(performance.now() - t0), libro, progreso: progreso.length };
+  } catch (e) {
+    return { bien: false, error: e.message };
+  }
+};
+window.formato = (nombre, bytes) => formatoDe(nombre, new Uint8Array(bytes));
+window.listo = true;
+</script></body></html>
