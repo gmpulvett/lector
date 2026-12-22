@@ -7,7 +7,7 @@ import { ajustes } from '../ajustes.js';
 import { voces, vozLista } from '../voces.js';
 import { seguirLeyendo } from '../mando.js';
 import { cuentoDeEjemplo } from '../cuento.js';
-import { ACEPTA } from '../importar.js';
+import { tiposAceptados } from '../importar.js';
 import { ES_APPLE, desdeElIcono } from '../plataforma.js';
 import {
   importador, escucharImportador, anadirArchivos, pararDeAnadir, cargarTrabajos, continuarTrabajo, descartarTrabajo,
@@ -27,7 +27,7 @@ const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 export function prepararArchivos() {
   const entrada = $('archivos');
-  entrada.setAttribute('accept', ACEPTA);
+  entrada.setAttribute('accept', tiposAceptados(ES_APPLE));
   entrada.addEventListener('change', async () => {
     const archivos = Array.from(entrada.files || []);
     entrada.value = '';

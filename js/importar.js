@@ -11,14 +11,19 @@ import { leerPdf } from './formatos/pdf.js';
 
 // Lo que se ofrece al elegir archivos. Sin imágenes ni vídeo: así el iPhone abre directamente «Archivos»,
 // sin preguntar antes por la cámara o las fotos. Van también los tipos que no se pueden leer (Word antiguo,
-// Kindle, comprimidos) y el tipo genérico: así ningún archivo queda apagado en la lista y, si no vale,
-// la aplicación explica por qué en vez de no dejar tocarlo.
-export const ACEPTA = ['.pdf', '.epub', '.docx', '.odt', '.rtf', '.fb2', '.txt', '.text', '.md', '.markdown', '.html', '.htm', '.xhtml',
+// Kindle, comprimidos): así no quedan apagados en la lista y, al elegirlos, la aplicación explica por qué no valen.
+const TIPOS = ['.pdf', '.epub', '.docx', '.odt', '.rtf', '.fb2', '.txt', '.text', '.md', '.markdown', '.html', '.htm', '.xhtml',
   '.doc', '.docm', '.dotx', '.ott', '.mobi', '.azw', '.azw3', '.prc', '.zip', '.log',
   'application/pdf', 'application/epub+zip', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/vnd.oasis.opendocument.text', 'application/rtf', 'text/rtf', 'text/plain', 'text/markdown', 'text/html',
   'application/xhtml+xml', 'application/x-fictionbook+xml', 'application/msword', 'application/x-mobipocket-ebook',
-  'application/zip', 'text/xml', 'application/xml', 'application/octet-stream'].join(',');
+  'application/zip', 'text/xml', 'application/xml'];
+
+// En Android se añade el tipo genérico: allí muchos libros llegan sin tipo conocido y quedarían apagados.
+// En iPhone y iPad no: ese tipo incluye las fotos y podría volver a ofrecer la cámara.
+export function tiposAceptados(esApple) {
+  return (esApple ? TIPOS : TIPOS.concat('application/octet-stream')).join(',');
+}
 
 export const NOMBRES_DE_FORMATO = {
   pdf: 'PDF', epub: 'EPUB', docx: 'Word', odt: 'documento ODT', rtf: 'RTF', fb2: 'FB2', txt: 'texto', md: 'Markdown', html: 'HTML',

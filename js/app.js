@@ -185,6 +185,21 @@ function prepararArranque() {
 
 function arrancar() {
   anotar('sistema', `APLICACIÓN ABIERTA. Versión ${VERSION}, desde ${desdeElIcono() ? 'el icono' : 'el navegador'}, ${navigator.onLine ? 'con' : 'sin'} conexión`);
+
+  // Lo primero, el servicio que guarda la aplicación y trae las versiones nuevas: así, aunque algo de lo demás
+  // fallara, la siguiente versión llegaría igualmente.
+  // Versión nueva: si aún no se ha tocado nada, se carga al momento; si no, la próxima vez que se abra.
+  // «Tocar» es cualquier señal de que ya se está usando: un toque, una tecla o mover el lector de pantalla a un botón.
+  let tocado = false;
+  for (const suceso of ['pointerdown', 'touchstart', 'keydown', 'focusin']) {
+    window.addEventListener(suceso, () => { tocado = true; }, { capture: true, once: true, passive: true });
+  }
+  try {
+    registrarServicio({ puedeRecargar: () => !tocado && !lector.libro && !importador.activo });
+  } catch (e) {
+    anotar('error', 'servicio sin conexión: ' + ((e && e.message) || e));
+  }
+
   aplicarLetra();
   lector.conectar({ audio: $('audio'), decir });
   conectarAvisos({ mientrasArranca: () => (lector.reproductor ? lector.reproductor.enArranque : null) });
@@ -205,14 +220,6 @@ function arrancar() {
   cargarVoces().catch((e) => anotar('error', 'no se pudo leer la lista de voces: ' + ((e && e.message) || e)));
   cargarTrabajos();
   iniciar();
-
-  // Versión nueva: si aún no se ha tocado nada, se carga al momento; si no, la próxima vez que se abra.
-  // «Tocar» es cualquier señal de que ya se está usando: un toque, una tecla o mover el lector de pantalla a un botón.
-  let tocado = false;
-  for (const suceso of ['pointerdown', 'touchstart', 'keydown', 'focusin']) {
-    window.addEventListener(suceso, () => { tocado = true; }, { capture: true, once: true, passive: true });
-  }
-  registrarServicio({ puedeRecargar: () => !tocado && !lector.libro && !importador.activo });
 }
 
 // Para las pruebas automáticas.

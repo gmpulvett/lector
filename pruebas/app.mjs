@@ -25,7 +25,9 @@ bien(!e.mando, 'sin libro abierto no hay barra de lectura');
 await t.hasta(() => !!window.__lector.voces.modelos);
 bien(await t.visible('#bib-voz'), 'avisa de que falta elegir la voz');
 bien(await t.visible('#bib-anadir') && await t.visible('#bib-cuento'), 'biblioteca vacía: ofrece añadir un libro y un cuento de ejemplo');
-bien((await L(() => document.getElementById('archivos').accept)).includes('.epub'), 'el selector de archivos admite los formatos de libro');
+const acepta = await L(() => document.getElementById('archivos').accept);
+bien(acepta.includes('.epub') && acepta.includes('application/pdf') && !/image|video/.test(acepta), 'el selector de archivos admite los formatos de libro y no pide fotos ni vídeo');
+bien(acepta.includes('application/octet-stream') === !esApple, esApple ? 'en iPhone y iPad no se pide el tipo genérico (traería la cámara)' : 'en Android se admite también el tipo genérico (libros sin tipo conocido)');
 await t.captura('01-biblioteca-vacia');
 
 seccion('Añadir un libro (EPUB)');
