@@ -135,10 +135,117 @@ function escapar(s) { return s.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&'); }
 
 const LETRA = '\\p{L}';
 
+// ---------- Números romanos ----------
+
+const RE_ROMANO = /^M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})$/;
+const VALOR_ROMANO = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 };
+
+// Valor de un número romano bien escrito, o 0 si no lo es.
+export function romano(s) {
+  const r = String(s || '').toUpperCase();
+  if (!r || !RE_ROMANO.test(r)) return 0;
+  let total = 0;
+  for (let i = 0; i < r.length; i++) {
+    const v = VALOR_ROMANO[r[i]];
+    const sig = VALOR_ROMANO[r[i + 1]] || 0;
+    total += v < sig ? -v : v;
+  }
+  return total;
+}
+
+const ORDINAL = ['', 'primero', 'segundo', 'tercero', 'cuarto', 'quinto', 'sexto', 'séptimo', 'octavo', 'noveno', 'décimo'];
+function ordinal(n, femenino, apocopado) {
+  let o = ORDINAL[n];
+  if (!o) return '';
+  if (femenino) return o.replace(/o$/, 'a');
+  if (apocopado && (n === 1 || n === 3)) o = o.replace(/o$/, '');
+  return o;
+}
+
+// Palabras tras las que un número romano se lee como número: «capítulo IV», «siglo XX», «tomo II».
+const SERIES = 'cap[ií]tulos?|partes?|libros?|tomos?|vol[uú]men(?:es)?|actos?|escenas?|siglos?|t[ií]tulos?|secci[oó]n(?:es)?|cantos?|apartados?|anexos?|' +
+  'fases?|lecci[oó]n(?:es)?|temas?|art[ií]culos?|ap[eé]ndices?|cuadernos?|jornadas?|grados?|niveles?|nivel|chapter|part|book';
+const RE_SERIE = new RegExp(`(^|[^${LETRA}])(${SERIES})(\\s+)([IVXLCDM]+)(?![${LETRA}\\p{N}])((?:\\s*(?:,|y|e|o|u|a|al)\\s*[IVXLCDM]+(?![${LETRA}\\p{N}]))*)`, 'giu');
+
+// Nombres de reyes y papas: «Felipe II» es «Felipe segundo»; «Alfonso XIII», «Alfonso trece».
+const REYES = 'Juan Pablo|Juan Carlos|V[ií]ctor Manuel|Carlos|Felipe|Fernando|Alfonso|Juan|Pedro|Luis|Enrique|Jorge|Guillermo|Pablo|P[ií]o|Benedicto|' +
+  'Francisco|Le[oó]n|Inocencio|Clemente|Gregorio|Alejandro|Nicol[aá]s|Napole[oó]n|Sancho|Jaime|Ramiro|Constantino|Federico|Eduardo|Ricardo|' +
+  'Jacobo|Iv[aá]n|Leopoldo|Maximiliano|Amadeo|Humberto|Ordo[ñn]o|Bermudo|Garc[ií]a|Teodosio|Ram[oó]n Berenguer|Urbano|Sixto|Julio|Paulo|' +
+  'Bonifacio|Celestino|Honorio|Mart[ií]n|Adriano|Esteban|Ptolomeo|Rams[eé]s|Dar[ií]o|Jerjes|Mohamed|Hassan|Abderram[aá]n|Balduino|Otón|Ot[oó]n|' +
+  'Isabel|Catalina|Mar[ií]a|Victoria|Juana|Ana|Cleopatra|Margarita|Urraca|Berenguela|Blanca|Leonor';
+const REINAS = /^(?:Isabel|Catalina|Mar[ií]a|Victoria|Juana|Ana|Cleopatra|Margarita|Urraca|Berenguela|Blanca|Leonor)$/i;
+const RE_REY = new RegExp(`(^|[^${LETRA}])(${REYES})(\\s+)([IVX]+)(?![${LETRA}\\p{N}])`, 'gu');
+
+// «II Guerra Mundial», «III Reich», «XXI Congreso»: número romano delante de un nombre con mayúscula.
+const FEMENINAS_ROM = /^(?:Guerra|Rep[uú]blica|Internacional|Edici[oó]n|Asamblea|Conferencia|Cumbre|Brigada|Divisi[oó]n|Legi[oó]n|Regi[oó]n|Bienal|Feria|Semana|Jornadas?|Legislatura|Dinast[ií]a|Olimpiada|Cruzada|Flota|Muestra|Reuni[oó]n|Convenci[oó]n|Exposici[oó]n|Copa|Carrera|Marcha|Fiesta|Enmienda|Internacional)$/i;
+const RE_ROMANO_NOMBRE = new RegExp(`(^|[^${LETRA}\\p{N}.])((?:[Ee]l|[Ll]a|[Dd]el|[Aa]l|[Dd]e la|[Ss]u|[Ee]ste|[Ee]sta|[Aa]quel|[Aa]quella)\\s+)?([IVX]+)(\\s+)(\\p{Lu}\\p{Ll}+)`, 'gu');
+
+function leerRomanos(t) {
+  // 1. Tras palabra de serie.
+  let s = t.replace(RE_SERIE, (m, antes, palabra, esp, num, resto) => {
+    const minusculas = /^cap/i.test(palabra);
+    const valido = (x) => (x === x.toUpperCase() || (minusculas && x === x.toLowerCase())) && romano(x) > 0;
+    if (!valido(num)) return m;
+    let salida = antes + palabra + esp + numeroALetras(romano(num));
+    if (resto) salida += resto.replace(/[IVXLCDM]+/g, (x) => (x === x.toUpperCase() && romano(x) ? numeroALetras(romano(x)) : x));
+    return salida;
+  });
+  // 2. Reyes y papas.
+  s = s.replace(RE_REY, (m, antes, nombre, esp, num) => {
+    const n = romano(num);
+    if (!n || n > 39) return m;
+    const ultimo = nombre.split(' ').pop();
+    return antes + nombre + esp + (n <= 10 ? ordinal(n, REINAS.test(ultimo), false) : numeroALetras(n));
+  });
+  // 3. Delante de un nombre con mayúscula.
+  s = s.replace(RE_ROMANO_NOMBRE, (m, antes, articulo, num, esp, nombre) => {
+    const n = romano(num);
+    if (!n || n > 39 || num !== num.toUpperCase()) return m;
+    if (num.length === 1 && !articulo) return m;
+    const fem = FEMENINAS_ROM.test(nombre) || (articulo && /^(?:la|de la|esta|aquella)\s/i.test(articulo));
+    const leido = n <= 10 ? ordinal(n, fem, true) : numeroALetras(n, fem ? 'una' : 'un');
+    return antes + (articulo || '') + leido + esp + nombre;
+  });
+  return s;
+}
+
+const ORDINALES_ABREVIADOS = { er: [1, 3], ro: [1, 3], do: [2], to: [4, 5, 6], mo: [7, 10], vo: [8], no: [9], ra: [1, 3], da: [2], ta: [4, 5, 6], ma: [7, 10], va: [8], na: [9] };
+
+// Direcciones de internet y de correo: se dice lo esencial, no letra a letra.
+function leerDirecciones(t) {
+  let s = t.replace(/\b([\w.+-]+)@([\w-]+(?:\.[\w-]+)+)\b/g, (m, usuario, dominio) => `${usuario.replace(/[._+-]+/g, ' ')} arroba ${dominio.replace(/\./g, ' punto ')}`);
+  s = s.replace(/\b(?:https?:\/\/|www\.)[^\s<>"«»“”)\]]+/gi, (m) => {
+    const cola = (/[.,;:!?]+$/.exec(m) || [''])[0];
+    const d = m.slice(0, m.length - cola.length).replace(/^https?:\/\//i, '').replace(/^www\./i, '').split(/[/?#]/)[0].replace(/\.+$/, '');
+    return (d ? d.replace(/\./g, ' punto ') : 'enlace') + cola;
+  });
+  return s;
+}
+
+// Un texto todo en mayúsculas (títulos, avisos) se pasa a escritura normal: algunas voces lo deletrean.
+function sinGritar(t) {
+  return t.split('\n').map((linea) => {
+    const letras = linea.replace(/[^\p{L}]/gu, '');
+    // Hacen falta al menos dos palabras y una de ellas larga: «ONU» o «EE UU» se dejan como están.
+    if (letras.length < 5 || !/\s/.test(linea.trim()) || !/\p{L}{4,}/u.test(linea)) return linea;
+    let mayus = 0;
+    for (const c of letras) if (c === c.toUpperCase() && c !== c.toLowerCase()) mayus++;
+    if (mayus / letras.length < 0.8) return linea;
+    return linea.toLowerCase().replace(/^(\P{L}*)(\p{Ll})/u, (m, a, b) => a + b.toUpperCase());
+  }).join('\n');
+}
+
 export function normalizarTexto(texto) {
   let t = String(texto || '').normalize('NFC');
   t = t.replace(/[\u00A0\u2007\u202F\u2009\u200A]/g, ' ').replace(/[\u200B\u200C\u200D\uFEFF\u00AD]/g, '');
   t = t.replace(/\r\n?/g, '\n');
+
+  // Llamadas de nota entre corchetes y rayas o adornos repetidos: no se leen.
+  t = leerDirecciones(t);
+  t = t.replace(/\[\d{1,3}\]/g, '').replace(/(?:[-_=*~#·•][ \t]?){4,}/g, ' ').replace(/[*_#|~^`•·©®™§¶†‡→←↑↓■□▪▫◆◇★☆]/g, ' ');
+  t = t.replace(/(^|[^\p{L}])s\.\s?(?=[IVX]{1,5}(?![\p{L}\p{N}]))/gu, '$1siglo ');
+  t = leerRomanos(t);
+  t = sinGritar(t);
 
   // Abreviaturas.
   for (const [abr, lectura, cierra] of ABREVIATURAS) {
@@ -164,6 +271,14 @@ export function normalizarTexto(texto) {
     else out += ' ' + numeroALetras(mm);
     if (s) out += ' y ' + numeroALetras(Number(s)) + ' segundos';
     return antes + out;
+  });
+
+  // Ordinales abreviados: 1er, 2do, 3ra...
+  t = t.replace(/\b(\d{1,2})(er|ro|do|to|mo|vo|no|ra|da|ta|ma|va|na)\b/g, (m, n, cola) => {
+    const v = Number(n);
+    if (!(ORDINALES_ABREVIADOS[cola] || []).includes(v) || !ORDINAL[v]) return m;
+    if (cola === 'er') return ORDINAL[v].replace(/o$/, '');
+    return /a$/.test(cola) ? ORDINAL[v].replace(/o$/, 'a') : ORDINAL[v];
   });
 
   // Ordinales 1.º, 2.ª, 3º, 4ª.
@@ -336,7 +451,7 @@ export function prepararTrozos(texto, opciones) {
 }
 
 // Pausas, en segundos, que se añaden detrás de cada unidad (a velocidad normal).
-export const PAUSAS = { frase: 0.42, inciso: 0.12, titulo: 0.8, parte: 0.95 };
+export const PAUSAS = { frase: 0.42, inciso: 0.12, titulo: 0.8, parrafo: 0.65, parte: 0.95 };
 
 // Plan de lectura de un texto dividido en partes: [{ titulo, texto }].
 // Devuelve:
@@ -368,4 +483,135 @@ export function planificar(partes, { maximoUnidad = 220, letrasPorBloque = 280 }
     });
   });
   return { unidades, bloques };
+}
+
+// ---------- Libros ----------
+
+// Correcciones de pronunciación del usuario: [{ de: 'como está escrito', a: 'como debe sonar' }].
+// Se aplican a palabras o expresiones enteras, sin distinguir mayúsculas.
+export function compilarDiccionario(entradas) {
+  const reglas = [];
+  for (const e of entradas || []) {
+    const de = String(e.de || '').trim();
+    const a = String(e.a || '').trim();
+    if (!de || !a) continue;
+    const ini = /^[\p{L}\p{N}]/u.test(de) ? '(?<![\\p{L}\\p{N}])' : '';
+    const fin = /[\p{L}\p{N}]$/u.test(de) ? '(?![\\p{L}\\p{N}])' : '';
+    reglas.push({ re: new RegExp(ini + escapar(de).replace(/\s+/g, '\\s+') + fin, 'giu'), a });
+  }
+  // Las expresiones largas primero, para que «San Telmo» gane a «Telmo».
+  return reglas.sort((x, y) => y.re.source.length - x.re.source.length);
+}
+
+export function aplicarDiccionario(texto, reglas) {
+  let t = texto;
+  for (const r of reglas || []) t = t.replace(r.re, r.a);
+  return t;
+}
+
+const tieneSonido = (t) => /[\p{L}\p{N}]/u.test(t);
+
+// Parte a la fuerza lo que no tiene ni un espacio (cadenas raras muy largas).
+function trocear(t, maximo) {
+  if (t.length <= maximo) return [t];
+  const out = [];
+  for (let i = 0; i < t.length; i += maximo) out.push(t.slice(i, i + maximo));
+  return out;
+}
+
+// Cómo se dice el título de un capítulo.
+function tituloHablado(titulo, reglas) {
+  let t = String(titulo || '').trim();
+  // «IV» o «XII. El regreso» como título: el número se dice como número.
+  t = t.replace(/^([IVXLC]+)(?=\.?(?:\s|$))/, (m) => (romano(m) ? numeroALetras(romano(m)) : m));
+  t = normalizarTexto(aplicarDiccionario(t, reglas)).replace(/\n+/g, '. ');
+  if (!t || !tieneSonido(t)) return '';
+  return /[.?!]$/.test(t) ? t : t + '.';
+}
+
+// Plan de lectura de un libro entero. capitulos: [{ titulo, parrafos: [texto] }].
+// Devuelve:
+//   unidades: lo que se sintetiza de una vez: { texto, parte, pausa, p, k, titulo? }
+//             parte = capítulo; p = párrafo dentro del capítulo (-1 para el título); k = trozo dentro del párrafo
+//   bloques:  lo que suena de una vez: { parte, unidades: [índices], letras }
+//   inicioDeParte: primer bloque de cada capítulo
+//   letrasAntes: letras que hay antes de cada bloque (para calcular lo que falta)
+export function planificarLibro(capitulos, { diccionario = [], maximoUnidad = 220, letrasPorBloque = 280 } = {}) {
+  const unidades = [];
+  const bloques = [];
+  const inicioDeParte = [];
+  capitulos.forEach((cap, parte) => {
+    inicioDeParte.push(bloques.length);
+    const titulo = tituloHablado(cap.titulo, diccionario);
+    if (titulo) {
+      unidades.push({ texto: titulo, parte, pausa: PAUSAS.titulo, titulo: true, p: -1, k: 0 });
+      bloques.push({ parte, unidades: [unidades.length - 1], letras: titulo.length });
+    }
+    let bloque = null;
+    let deLaParte = 0;
+    const parrafos = cap.parrafos || [];
+    let ultimaUnidad = -1;
+    parrafos.forEach((parrafo, p) => {
+      const trozos = [];
+      for (const t of prepararTrozos(aplicarDiccionario(parrafo, diccionario), { minimo: 25, maximo: maximoUnidad })) {
+        if (tieneSonido(t)) trozos.push(...trocear(t, maximoUnidad * 2));
+      }
+      trozos.forEach((texto, k) => {
+        const pausa = k === trozos.length - 1 ? PAUSAS.parrafo : /[.?!]$/.test(texto) ? PAUSAS.frase : PAUSAS.inciso;
+        unidades.push({ texto, parte, pausa, p, k });
+        ultimaUnidad = unidades.length - 1;
+        if (!bloque) { bloque = { parte, unidades: [], letras: 0 }; bloques.push(bloque); deLaParte++; }
+        bloque.unidades.push(ultimaUnidad);
+        bloque.letras += texto.length;
+        // El primer bloque de texto de cada capítulo lleva una sola unidad: así la voz arranca pronto al saltar a él.
+        if (deLaParte === 1 || bloque.letras >= letrasPorBloque) bloque = null;
+      });
+    });
+    if (ultimaUnidad >= 0) unidades[ultimaUnidad].pausa = PAUSAS.parte;
+    // Un capítulo sin nada que decir no puede quedarse sin bloques: se perdería al saltar a él.
+    if (inicioDeParte[parte] === bloques.length) {
+      unidades.push({ texto: 'Capítulo sin texto.', parte, pausa: PAUSAS.parte, titulo: true, p: -1, k: 0 });
+      bloques.push({ parte, unidades: [unidades.length - 1], letras: 19 });
+    }
+  });
+  const letrasAntes = new Array(bloques.length + 1);
+  let suma = 0;
+  bloques.forEach((b, i) => { letrasAntes[i] = suma; suma += b.letras; });
+  letrasAntes[bloques.length] = suma;
+  return { unidades, bloques, inicioDeParte, letrasAntes, letras: suma, partes: capitulos.length };
+}
+
+// Unidad en la que cae una posición guardada { c: capítulo, p: párrafo, k: trozo }.
+// Si el texto ha cambiado (otra corrección de pronunciación, por ejemplo) se elige la más cercana.
+export function unidadDePosicion(plan, pos) {
+  if (!pos || !plan.bloques.length) return 0;
+  const c = Math.max(0, Math.min(plan.partes - 1, pos.c | 0));
+  const desde = plan.bloques[plan.inicioDeParte[c]].unidades[0];
+  const hasta = c + 1 < plan.partes ? plan.bloques[plan.inicioDeParte[c + 1]].unidades[0] : plan.unidades.length;
+  let mejor = desde;
+  for (let u = desde; u < hasta; u++) {
+    const x = plan.unidades[u];
+    if (x.p < (pos.p == null ? -1 : pos.p)) { mejor = u + 1 < hasta ? u + 1 : u; continue; }
+    if (x.p === pos.p && x.k <= (pos.k | 0)) { mejor = u; continue; }
+    if (x.p === pos.p) break;
+    if (x.p > pos.p) { if (plan.unidades[mejor].p < pos.p) mejor = u; break; }
+  }
+  return Math.min(mejor, hasta - 1);
+}
+
+export function posicionDeUnidad(plan, u) {
+  const x = plan.unidades[Math.max(0, Math.min(plan.unidades.length - 1, u))];
+  return x ? { c: x.parte, p: x.p, k: x.k } : { c: 0, p: -1, k: 0 };
+}
+
+// Bloque que contiene una unidad, y su lugar dentro de él.
+export function bloqueDeUnidad(plan, u) {
+  let a = 0;
+  let b = plan.bloques.length - 1;
+  while (a < b) {
+    const m = (a + b + 1) >> 1;
+    if (plan.bloques[m].unidades[0] <= u) a = m; else b = m - 1;
+  }
+  const idx = Math.max(0, plan.bloques[a].unidades.indexOf(u));
+  return { bloque: a, idx };
 }
