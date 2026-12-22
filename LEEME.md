@@ -2,7 +2,7 @@
 
 Lector de libros en voz alta para iPhone y iPad (VoiceOver) y Android (TalkBack). Local: los libros y las voces se guardan en el teléfono y funcionan sin internet. Es una aplicación web que se instala desde el navegador («Añadir a pantalla de inicio»).
 
-Estado: **versión 3, la aplicación completa**. El estado al día, las decisiones tomadas y lo que falta por comprobar en un teléfono real están en `ESTADO.md`.
+Estado: **versión 4, la aplicación completa**. El estado al día, las decisiones tomadas y lo que falta por comprobar en un teléfono real están en `ESTADO.md`.
 
 Dirección: https://gmpulvett.github.io/lector/
 

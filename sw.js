@@ -7,7 +7,7 @@
 // (el motor de voz, el lector de PDF, el reconocedor de texto) llevan su propia marca y no se vuelven a bajar.
 'use strict';
 
-const VERSION = 'lector-3';   // debe coincidir con js/version.js
+const VERSION = 'lector-4';   // debe coincidir con js/version.js
 const PESADO = 'pesado-1';    // cambia solo cuando cambia alguno de los archivos grandes
 
 const NUCLEO = [

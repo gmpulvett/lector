@@ -97,7 +97,7 @@ export async function pantallaBiblioteca(caja) {
   const ultimo = vivos.filter((l) => l.leido).sort((a, b) => b.leido - a.leido)[0] || null;
 
   // Sin voz no se puede leer: se avisa arriba del todo hasta que se elija una.
-  const bVoz = boton('Elegir la voz', () => ir('/voces'), { id: 'bib-voz', clase: 'falta', detalle: 'Hace falta una para leer. Se elige una sola vez.' });
+  const bVoz = boton('Elegir la voz', () => ir('/voces'), { id: 'bib-voz', clase: 'falta', detalle: 'Hace falta una para leer. Vale para todos los libros y la cambias cuando quieras.' });
   const pintarVoz = () => { bVoz.hidden = !voces.modelos || vozLista(); };
   pintarVoz();
   voces.oyentes.add(pintarVoz);

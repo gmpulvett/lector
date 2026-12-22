@@ -1,5 +1,10 @@
 REGISTRO DE CAMBIOS DEL LECTOR
 
+Versión 4 (23/12/2026). Un texto.
+- El aviso de la biblioteca cuando falta elegir la voz decía «Se elige una sola vez», y se entendía como que no
+  se podía cambiar. Ahora dice que vale para todos los libros y que se cambia cuando se quiera; la pantalla de
+  Voces también lo dice.
+
 Versión 3 (22/12/2026). La pausa ya no caduca.
 - Leyendo nunca hubo límite de tiempo. Ahora tampoco lo tiene la pausa: la aplicación sigue despierta y los cascos
   y la pantalla de bloqueo siguen respondiendo todo el tiempo que dure (antes, diez minutos).

@@ -77,7 +77,7 @@ export async function pantallaVoces(caja) {
     cancelarDescarga();
     decir('Descarga cancelada. Lo ya descargado se conserva.');
   }, { id: 'v-cancelar', clase: 'discreto' });
-  caja.append(estado, parrafo('La voz que elijas vale para todos los libros. Toca una: si hace falta se descarga y, después, dice una frase de muestra.'), descarga, bCancelar);
+  caja.append(estado, parrafo('La voz que elijas vale para todos los libros, y la puedes cambiar siempre que quieras. Toca una: si hace falta se descarga y, después, dice una frase de muestra.'), descarga, bCancelar);
 
   const botones = new Map();
   for (const g of GRUPOS) {
