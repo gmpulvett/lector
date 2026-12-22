@@ -50,6 +50,7 @@ export class Reproductor {
     this.usarDatos = false;    // plan B: si el teléfono no acepta el sonido por enlace interno, se le pasa incrustado
     this.ultimoAvance = -1e9;  // última vez que el sonido avanzó de verdad (reloj de la página)
     this.enArranque = null;    // promesa mientras el sonido arranca en frío
+    this.ultimoPlay = -1e9;    // última vez que este programa pidió sonar (para distinguirlo de cuando lo hace el sistema)
     this.datos = this.datosNuevos();
     this.enlazarAudio();
   }
@@ -160,8 +161,14 @@ export class Reproductor {
     a.defaultPlaybackRate = 1;
     a.playbackRate = 1;
     this.vigilarArranque();
-    const p = a.play();
+    const p = this.pedirSonido();
     if (p && p.catch) p.catch((e) => { if (e.name !== 'AbortError') anotar('audio', 'no arranca el sonido de fondo: ' + e.name); });
+  }
+
+  // Todas las órdenes de sonar pasan por aquí: así se sabe cuáles son nuestras y cuáles del sistema.
+  pedirSonido() {
+    this.ultimoPlay = performance.now();
+    return this.audio.play();
   }
 
   // Suelta el sonido de fondo cuando ya no hay nada que mantener despierto.
@@ -406,7 +413,7 @@ export class Reproductor {
     const tocar = () => {
       if (g !== this.generacion || this.actual !== i || this.modo !== 'leyendo') return;
       this.vigilarArranque();
-      const p = a.play();
+      const p = this.pedirSonido();
       if (p && p.catch) p.catch((e) => this.falloAlSonar(e, i, g));
     };
     if (desde > 0.05) {
@@ -470,6 +477,19 @@ export class Reproductor {
     this.modo = 'dormido';
     try { this.audio.pause(); } catch (e) { /* nada */ }
     anotar('voz', 'pausa larga (' + motivo + '): se suelta el sonido de fondo');
+    this.avisar();
+  }
+
+  // Para la lectura y suelta el sonido del todo, sin pasar por la pausa corta (temporizador de apagado).
+  // Se sigue con continuar().
+  apagar(motivo) {
+    if (!this.activo() || this.modo === 'dormido') return;
+    if (this.modo !== 'pausado') this.posPausa = this.posicionActual();
+    clearTimeout(this.temporizadorPausa);
+    this.modo = 'dormido';
+    try { this.audio.pause(); } catch (e) { /* nada */ }
+    if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = 'paused'; } catch (e) { /* nada */ } }
+    anotar('voz', 'lectura parada (' + motivo + '): se suelta el sonido');
     this.avisar();
   }
 
@@ -657,7 +677,8 @@ export class Reproductor {
     });
     a.addEventListener('play', () => {
       // El sistema ha vuelto a arrancar el sonido por su cuenta (por ejemplo, tras una llamada).
-      if (this.modo !== 'dormido') return;
+      // Si lo acabamos de pedir nosotros, no es el sistema.
+      if (this.modo !== 'dormido' || performance.now() - this.ultimoPlay < 800) return;
       anotar('audio', 'el sistema ha reanudado el sonido');
       if (this.clase === 'bloque' && this.posPausa && this.posPausa.bloque === this.actual) { this.posPausa = null; this.modo = 'leyendo'; this.avisar(); this.bombear(); }
       else this.continuar();

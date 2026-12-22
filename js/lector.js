@@ -7,7 +7,7 @@ import * as Libros from './libros.js';
 import { ajustes, guardarAjustes } from './ajustes.js';
 import { voces, vozElegida, vozLista, mensajeDeError } from './voces.js';
 import { PASOS_SUPERTONIC } from './catalogo.js';
-import { sesionDeAudio } from './plataforma.js';
+import { sesionDeAudio, sesionYaPuesta, ES_APPLE } from './plataforma.js';
 import { anotar } from './informe.js';
 
 const RITMO_DE_FABRICA = 0.066;   // segundos por letra, pausas incluidas, a velocidad normal
@@ -36,6 +36,9 @@ class Lector {
     this.plan = null;
     this.unidad = 0;         // frase en la que está el libro, suene o no
     this.abriendo = false;
+    this.apertura = null;    // { id, promesa } del libro que se está abriendo
+    this.leerAlAbrir = null; // libro que hay que empezar a leer en cuanto termine de abrirse
+    this.saltoDeCapitulo = null; // último salto de capítulo, para poder deshacerlo
     this.preparando = false; // cargando la voz para empezar a leer
     this.muestra = null;     // se está probando una voz, no leyendo un libro
     this.turno = 0;
@@ -72,27 +75,61 @@ class Lector {
 
   // ---------- Abrir y cerrar ----------
 
-  async abrir(id) {
-    if (this.libro && this.libro.id === id && this.plan) return this.libro;
-    await this.cerrar();
+  // Abre un libro: lo deja listo para leer, en el punto donde se dejó. Solo hay un libro abierto a la vez.
+  // Devuelve su ficha, o null si entretanto se ha pedido abrir otro.
+  abrir(id) {
+    if (this.libro && this.libro.id === id && this.plan) return Promise.resolve(this.libro);
+    if (this.apertura && this.apertura.id === id) return this.apertura.promesa;
+    const apertura = { id, promesa: this.abrirDeVerdad(id) };
+    this.apertura = apertura;
+    const soltar = () => { if (this.apertura === apertura) this.apertura = null; };
+    apertura.promesa.then(soltar, soltar);
+    return apertura.promesa;
+  }
+
+  async abrirDeVerdad(id) {
     const turno = ++this.turnoAbrir;
+    await this.cerrar();
+    if (turno !== this.turnoAbrir) return null;
     this.abriendo = true;
     this.emitir();
     try {
       const [ficha, capitulos] = await Promise.all([Libros.leerLibro(id), Libros.leerCapitulos(id)]);
       if (turno !== this.turnoAbrir) return null;
       if (!ficha || !capitulos || !capitulos.length) throw new Error('Ese libro ya no está en la biblioteca.');
-      await new Promise((ok) => setTimeout(ok, 20)); // deja que la pantalla diga «Abriendo» antes de preparar el libro
+      await new Promise((ok) => setTimeout(ok, 20)); // deja que la pantalla se pinte antes de preparar el libro
       if (turno !== this.turnoAbrir) return null;
       this.libro = ficha;
       this.capitulos = capitulos;
       this.planificar();
       this.unidad = unidadDePosicion(this.plan, ficha.pos);
-      anotar('libro', `abierto «${ficha.titulo}»: ${this.capitulos.length} capítulos, ${this.plan.unidades.length} frases, ${ficha.letras} letras`);
+      anotar('libro', `libro abierto: ${this.capitulos.length} capítulos, ${this.plan.unidades.length} frases, ${ficha.letras} letras`);
       return ficha;
     } finally {
       if (turno === this.turnoAbrir) { this.abriendo = false; this.emitir(); }
     }
+  }
+
+  // Abre un libro y sigue leyéndolo donde se dejó. Hay que llamarlo dentro del toque.
+  // Devuelve false si todavía no hay voz con la que leer.
+  abrirYLeer(id) {
+    if (this.libro && this.libro.id === id && this.plan) return this.reproducir();
+    if (!vozLista()) return false;
+    if (this.reproductor.activo()) this.reproductor.detener('se abre otro libro');
+    this.muestra = null;
+    sesionDeAudio();
+    this.reproductor.mantenerVivo(); // dentro del toque: deja el sonido abierto mientras se abre el libro
+    this.leerAlAbrir = id;
+    const fallo = () => { if (this.leerAlAbrir === id) { this.leerAlAbrir = null; this.soltar(); } };
+    this.abrir(id).then((ficha) => {
+      if (this.leerAlAbrir !== id) return;
+      if (!ficha || !this.libro || this.libro.id !== id || !vozLista()) { fallo(); return; }
+      this.leerAlAbrir = null;
+      this.preparando = true;
+      this.emitir();
+      this.arrancar(vozElegida());
+    }, fallo);
+    return true;
   }
 
   planificar() {
@@ -113,10 +150,21 @@ class Lector {
     this.muestra = null;
     await this.guardarYa();
     this.ponerTemporizador(0, true);
+    this.saltoDeCapitulo = null;
     this.libro = null;
     this.capitulos = null;
     this.plan = null;
     this.unidad = 0;
+    this.emitir();
+  }
+
+  // Cambia el nombre del libro abierto.
+  async renombrar(titulo) {
+    if (!this.libro) return;
+    this.libro.titulo = titulo;
+    if (this.plan) this.plan.titulo = titulo;
+    await Libros.cambiarLibro(this.libro.id, { titulo });
+    if (this.suena()) this.reproductor.metadatos();
     this.emitir();
   }
 
@@ -275,11 +323,11 @@ class Lector {
     this.reproductor.mantenerVivo(); // dentro del toque: deja el sonido desbloqueado para lo que venga
     this.preparando = true;
     this.emitir();
-    this.arrancar(v, this.unidad);
+    this.arrancar(v);
     return true;
   }
 
-  async arrancar(v, unidad) {
+  async arrancar(v) {
     const turno = ++this.turno;
     const libro = this.libro;
     try {
@@ -288,7 +336,8 @@ class Lector {
       anotar('voz', `«${v.nombre}» lista en ${(info.msTotal / 1000).toFixed(1)} s; memoria del motor ${Math.round(info.memoria / 1e6)} megas`);
       this.preparando = false;
       this.reproductor.ponerVelocidad(ajustes.velocidad);
-      this.reproductor.empezar({ plan: this.plan, fuente: this.fuenteDe(v), desdeUnidad: Math.max(0, Math.min(this.plan.unidades.length - 1, unidad)) });
+      // Se empieza donde esté el libro ahora: mientras se cargaba la voz se ha podido cambiar de sitio.
+      this.reproductor.empezar({ plan: this.plan, fuente: this.fuenteDe(v), desdeUnidad: Math.max(0, Math.min(this.plan.unidades.length - 1, this.unidad)) });
       this.libro.leido = Date.now();
       if (this.libro.terminado && this.avance() < 0.98) this.libro.terminado = 0;
       Libros.cambiarLibro(this.libro.id, { leido: this.libro.leido, terminado: this.libro.terminado }).catch(() => {});
@@ -356,20 +405,29 @@ class Lector {
   }
 
   // Capítulo siguiente (+1) o anterior (-1). «Anterior» vuelve primero al principio del capítulo en curso.
+  // Si se acaba de saltar en el sentido contrario (hace menos de veinte segundos), deshace ese salto:
+  // vuelve al punto exacto en el que se estaba. Así un toque sin querer en los cascos no hace perder el sitio.
+  // Devuelve qué ha pasado: 'salto', 'principio', 'vuelta' o 'ultimo'.
   capitulo(delta) {
-    if (!this.plan) return;
-    if (this.suena()) {
-      const antes = this.reproductor.estado().parte;
-      this.reproductor.irAParte(delta);
-      const ahora = this.reproductor.estado().parte;
-      if (delta > 0 && ahora === antes) this.decir('Es el último capítulo.');
-      return;
+    if (!this.plan) return 'nada';
+    const s = this.saltoDeCapitulo;
+    this.saltoDeCapitulo = null;
+    if (s && s.libro === this.libro.id && s.delta === -delta && Date.now() - s.hora < 20000) {
+      this.irA(s.desde);
+      return 'vuelta';
     }
+    const desde = this.unidad;
     const c = this.capituloActual();
-    let destino = c + delta;
-    if (delta < 0 && this.unidad > this.primeraUnidadDe(c) + 1) destino = c;
-    if (destino >= this.plan.partes) { this.decir('Es el último capítulo.'); return; }
-    this.fijar(this.primeraUnidadDe(destino));
+    if (delta > 0 && c + 1 >= this.plan.partes) return 'ultimo';
+    if (this.suena()) {
+      this.reproductor.irAParte(delta);
+    } else {
+      let destino = c + delta;
+      if (delta < 0 && this.unidad > this.primeraUnidadDe(c) + 1) destino = c;
+      this.fijar(this.primeraUnidadDe(destino));
+    }
+    this.saltoDeCapitulo = { libro: this.libro.id, delta, desde, hora: Date.now() };
+    return this.capituloActual() === c ? 'principio' : 'salto';
   }
 
   // Coloca el libro en una frase. sonar: además empieza a leer desde ahí (hay que llamarlo dentro de un toque).
@@ -411,14 +469,19 @@ class Lector {
   async alTerminar() {
     if (this.muestra) { this.muestra = null; this.reproductor.soltarFondo(); this.emitir(); return; }
     if (!this.libro) return;
-    this.reproductor.soltarFondo();
+    const libro = this.libro;
     this.ponerTemporizador(0, true);
+    this.saltoDeCapitulo = null;
     this.unidad = 0;
-    this.libro.terminado = Date.now();
-    this.libro.pos = { c: 0, p: -1, k: 0 };
-    this.libro.avance = 1;
-    anotar('libro', `terminado «${this.libro.titulo}»`);
-    try { await Libros.cambiarLibro(this.libro.id, { terminado: this.libro.terminado, pos: this.libro.pos, avance: 1 }); } catch (e) { /* se queda en memoria */ }
+    libro.terminado = Date.now();
+    libro.pos = { c: 0, p: -1, k: 0 };
+    libro.avance = 1;
+    anotar('libro', 'libro terminado');
+    // Lo dice también la voz del libro: con la pantalla bloqueada es la única forma de saber que no se ha parado solo.
+    // Se pide ya, sin esperar a guardar, para que el sonido no llegue a soltarse.
+    const v = vozElegida();
+    if (!(v && this.hablar(v, 'Fin del libro.', { titulo: 'Fin del libro', obra: libro.titulo }))) this.reproductor.soltarFondo();
+    try { await Libros.cambiarLibro(libro.id, { terminado: libro.terminado, pos: libro.pos, avance: 1 }); } catch (e) { /* se queda en memoria */ }
     this.decir('Fin del libro. Queda en Libros terminados.');
     this.emitir('fin');
   }
@@ -434,32 +497,39 @@ class Lector {
 
   // Tras elegir otra voz. Dentro de un toque. Si se estaba leyendo, sigue con la voz nueva en la misma frase.
   cambiarVoz() {
-    if (!this.libro || !this.suena()) return;
+    if (!this.libro) return;
+    if (this.preparando) {
+      // Se estaba cargando la voz anterior: se carga la nueva en su lugar.
+      if (vozLista()) this.arrancar(vozElegida()); else this.pausar();
+      return;
+    }
+    if (!this.suena()) return;
     const leyendo = this.reproductor.modo === 'leyendo' || this.reproductor.modo === 'esperando';
-    const u = this.unidad;
     this.turno++;
     this.reproductor.detener('cambio de voz');
     if (leyendo && vozLista()) {
       sesionDeAudio();
       this.reproductor.mantenerVivo();
       this.preparando = true;
-      this.arrancar(vozElegida(), u);
+      this.arrancar(vozElegida());
     } else {
       this.reproductor.soltarFondo();
     }
     this.emitir();
   }
 
-  // Dice una frase de muestra con una voz ya descargada. Dentro de un toque.
-  probarVoz(v, frase) {
-    if (this.suena() || this.preparando) return;
+  // Dice un texto corto con una voz ya descargada: la muestra de una voz, la prueba de una pronunciación
+  // o «Fin del libro». Dentro de un toque, salvo que el sonido ya esté abierto. Devuelve false si ahora no se puede.
+  hablar(v, texto, { titulo = 'Muestra de voz', obra = '' } = {}) {
+    if (this.suena() || this.preparando || !voces.modelos || !voces.completos.has(v.modelo)) return false;
+    if (this.reproductor.activo()) this.reproductor.detener('otra muestra');
     sesionDeAudio();
     this.reproductor.mantenerVivo();
     const turno = ++this.turno;
     this.muestra = v;
-    const plan = planificarLibro([{ titulo: '', parrafos: [frase] }], { diccionario: compilarDiccionario(ajustes.pronunciaciones) });
-    plan.titulos = ['Muestra de voz'];
-    plan.titulo = v.nombre;
+    const plan = planificarLibro([{ titulo: '', parrafos: [texto] }], { diccionario: compilarDiccionario(ajustes.pronunciaciones) });
+    plan.titulos = [titulo];
+    plan.titulo = obra || v.nombre;
     plan.autor = 'Lector';
     this.motor.usar(v.modelo, voces.modelos[v.modelo]).then(() => {
       if (turno !== this.turno) return;
@@ -469,8 +539,22 @@ class Lector {
       if (turno !== this.turno) return;
       this.muestra = null;
       this.reproductor.soltarFondo();
+      anotar('error', `muestra con «${v.nombre}»: ${(e && e.message) || e}`);
       this.decir(`No se ha podido usar la voz ${v.nombre}: ${mensajeDeError(e)}.`);
+      this.emitir();
     });
+    this.emitir();
+    return true;
+  }
+
+  // Para la muestra de voz que esté sonando.
+  callarMuestra() {
+    if (!this.muestra) return;
+    this.turno++;
+    this.muestra = null;
+    if (this.reproductor.activo()) this.reproductor.detener('fin de la muestra');
+    this.reproductor.soltarFondo();
+    this.emitir();
   }
 
   // Tras cambiar las correcciones de pronunciación: el libro abierto se prepara otra vez.
@@ -485,7 +569,7 @@ class Lector {
     if (sonaba && vozLista()) {
       this.reproductor.mantenerVivo();
       this.preparando = true;
-      this.arrancar(vozElegida(), this.unidad);
+      this.arrancar(vozElegida());
     } else if (activo) {
       this.reproductor.soltarFondo();
     }
@@ -511,11 +595,10 @@ class Lector {
     const t = this.temporizador;
     if (t.tipo !== 'minutos' || Date.now() < t.hasta) return;
     this.ponerTemporizador(0, true);
-    if (this.reproductor.activo() && !this.muestra) {
-      if (this.reproductor.modo === 'leyendo' || this.reproductor.modo === 'esperando') this.reproductor.pausar();
-      this.reproductor.dormir('temporizador');
+    if (this.preparando) this.pausar();
+    else if (this.reproductor.activo() && !this.muestra) {
+      this.reproductor.apagar('temporizador');
       this.guardarYa();
-      anotar('voz', 'temporizador: lectura en pausa');
       this.decir('Temporizador: lectura en pausa.');
     }
     this.emitir();
@@ -605,10 +688,18 @@ class Lector {
 
   // ---------- Mantener despierta la página para trabajos largos (reconocer un PDF escaneado) ----------
 
-  mantenerDespierto() {
-    if (!this.reproductor || this.reproductor.activo()) return;
-    sesionDeAudio();
+  // Deja sonando el sonido casi mudo para que el sistema no duerma la página durante un trabajo largo
+  // (descargar una voz, reconocer un PDF escaneado). enToque: se llama dentro de un toque del usuario.
+  // Fuera de un toque solo se intenta si el sonido ya se ha usado antes. Devuelve si se ha conseguido.
+  async mantenerDespierto({ enToque = false } = {}) {
+    if (!this.reproductor) return false;
+    if (this.preparando) return true;
+    if (this.reproductor.activo()) return this.reproductor.modo !== 'dormido';
+    if (!enToque && ES_APPLE && !sesionYaPuesta()) return false;
+    if (enToque) sesionDeAudio();
     this.reproductor.mantenerVivo();
+    await new Promise((ok) => setTimeout(ok, 500));
+    return !this.reproductor.audio.paused;
   }
 
   soltar() {

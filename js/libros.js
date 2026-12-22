@@ -142,26 +142,33 @@ export function borrarLibro(id) {
 }
 
 // ---------- Reconocimiento de PDF escaneados a medias ----------
+// La ficha del trabajo es pequeña (se reescribe a cada página); el archivo va aparte, en «originales»,
+// con el mismo identificador que tendrá el libro cuando esté terminado.
 
 export function listarTrabajos() {
-  return con(async (db) => {
-    const lista = await pedir(db.transaction('trabajos').objectStore('trabajos').getAll());
-    // La ficha ligera: sin los datos del archivo.
-    return lista.map((t) => ({ id: t.id, nombre: t.nombre, creado: t.creado, total: t.total, hechas: t.hechas, bytes: t.bytes }));
-  });
+  return con((db) => pedir(db.transaction('trabajos').objectStore('trabajos').getAll()));
 }
 
 export async function crearTrabajo(id, archivo, total) {
   const datos = await archivo.arrayBuffer();
+  const nombre = archivo.name || 'libro.pdf';
+  const tipo = archivo.type || 'application/pdf';
   return con(async (db) => {
-    const tx = db.transaction('trabajos', 'readwrite');
-    tx.objectStore('trabajos').put({ id, nombre: archivo.name || 'libro.pdf', tipo: archivo.type || 'application/pdf', datos, bytes: datos.byteLength, creado: Date.now(), total: total || 0, hechas: 0 });
+    const tx = db.transaction(['trabajos', 'originales'], 'readwrite');
+    tx.objectStore('originales').put({ nombre, tipo, datos }, id);
+    tx.objectStore('trabajos').put({ id, nombre, bytes: datos.byteLength, creado: Date.now(), total: total || 0, hechas: 0 });
     await terminar(tx);
   });
 }
 
+// Devuelve { id, nombre, tipo, datos, total, hechas } o null.
 export function leerTrabajo(id) {
-  return con((db) => pedir(db.transaction('trabajos').objectStore('trabajos').get(id)));
+  return con(async (db) => {
+    const tx = db.transaction(['trabajos', 'originales']);
+    const [ficha, original] = await Promise.all([pedir(tx.objectStore('trabajos').get(id)), pedir(tx.objectStore('originales').get(id))]);
+    if (!ficha || !original) return null;
+    return Object.assign({}, ficha, { tipo: original.tipo, datos: original.datos });
+  });
 }
 
 export function guardarPaginaDeTrabajo(id, numero, pagina, hechas, total) {
@@ -186,11 +193,14 @@ export function leerPaginasDeTrabajo(id) {
   });
 }
 
+// Descarta un reconocimiento a medias (su archivo y lo ya reconocido).
 export function borrarTrabajo(id) {
   return con(async (db) => {
-    const tx = db.transaction(['trabajos', 'paginas'], 'readwrite');
+    const tx = db.transaction(['libros', 'trabajos', 'paginas', 'originales'], 'readwrite');
     tx.objectStore('trabajos').delete(id);
     tx.objectStore('paginas').delete(rango(id));
+    const libro = await pedir(tx.objectStore('libros').get(id));
+    if (!libro) tx.objectStore('originales').delete(id);
     await terminar(tx);
   });
 }

@@ -9,11 +9,16 @@ import { leerEpub } from './formatos/epub.js';
 import { leerDocx, leerOdt, leerFb2 } from './formatos/oficina.js';
 import { leerPdf } from './formatos/pdf.js';
 
-// Lo que se ofrece al elegir archivos. Sin imágenes: así el iPhone abre directamente «Archivos».
+// Lo que se ofrece al elegir archivos. Sin imágenes ni vídeo: así el iPhone abre directamente «Archivos»,
+// sin preguntar antes por la cámara o las fotos. Van también los tipos que no se pueden leer (Word antiguo,
+// Kindle, comprimidos) y el tipo genérico: así ningún archivo queda apagado en la lista y, si no vale,
+// la aplicación explica por qué en vez de no dejar tocarlo.
 export const ACEPTA = ['.pdf', '.epub', '.docx', '.odt', '.rtf', '.fb2', '.txt', '.text', '.md', '.markdown', '.html', '.htm', '.xhtml',
+  '.doc', '.docm', '.dotx', '.ott', '.mobi', '.azw', '.azw3', '.prc', '.zip', '.log',
   'application/pdf', 'application/epub+zip', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/vnd.oasis.opendocument.text', 'application/rtf', 'text/rtf', 'text/plain', 'text/markdown', 'text/html',
-  'application/xhtml+xml', 'application/x-fictionbook+xml'].join(',');
+  'application/xhtml+xml', 'application/x-fictionbook+xml', 'application/msword', 'application/x-mobipocket-ebook',
+  'application/zip', 'text/xml', 'application/xml', 'application/octet-stream'].join(',');
 
 export const NOMBRES_DE_FORMATO = {
   pdf: 'PDF', epub: 'EPUB', docx: 'Word', odt: 'documento ODT', rtf: 'RTF', fb2: 'FB2', txt: 'texto', md: 'Markdown', html: 'HTML',
@@ -69,23 +74,29 @@ function motivo(formato) {
 export async function leerArchivo(archivo, opciones = {}) {
   const nombre = archivo.name || 'Libro';
   const bytes = new Uint8Array(await archivo.arrayBuffer());
-  if (!bytes.length) throw new Error('El archivo está vacío.');
+  if (!bytes.length) { const e = new Error('El archivo está vacío.'); e.legible = true; throw e; }
   const formato = formatoDe(nombre, bytes);
   let r;
-  switch (formato) {
-    case 'pdf': r = await leerPdf(bytes, opciones); break;
-    case 'epub': r = leerEpub(bytes); break;
-    case 'docx': r = leerDocx(bytes); break;
-    case 'odt': r = leerOdt(bytes); break;
-    case 'rtf': r = leerRtf(bytes); break;
-    case 'fb2': r = leerFb2(bytes); break;
-    case 'html': r = leerHtml(bytes); break;
-    case 'md': r = leerMarkdown(bytes); break;
-    case 'txt': r = leerTexto(bytes); break;
-    default: throw new Error(motivo(formato));
+  try {
+    switch (formato) {
+      case 'pdf': r = await leerPdf(bytes, opciones); break;
+      case 'epub': r = leerEpub(bytes); break;
+      case 'docx': r = leerDocx(bytes); break;
+      case 'odt': r = leerOdt(bytes); break;
+      case 'rtf': r = leerRtf(bytes); break;
+      case 'fb2': r = leerFb2(bytes); break;
+      case 'html': r = leerHtml(bytes); break;
+      case 'md': r = leerMarkdown(bytes); break;
+      case 'txt': r = leerTexto(bytes); break;
+      default: throw new Error(motivo(formato));
+    }
+  } catch (e) {
+    // Los mensajes escritos para el usuario (frases en español) se marcan; lo demás es un fallo interno.
+    if (e && !e.cancelado && /^[A-ZÁÉÍÓÚÑ][^\n]*\.$/.test(e.message || '') && !/\b(?:undefined|null|Cannot|Unexpected|Invalid|Failed|is not|not a)\b/.test(e.message)) e.legible = true;
+    throw e;
   }
   const libro = rematar(r, nombre);
-  if (!libro.capitulos.length || libro.letras < 2) throw new Error('El archivo no tiene texto que leer.');
+  if (!libro.capitulos.length || libro.letras < 2) { const e = new Error('El archivo no tiene texto que leer.'); e.legible = true; throw e; }
   libro.formato = formato;
   if (r.paginas) libro.paginas = r.paginas;
   if (r.reconocidas) libro.reconocidas = r.reconocidas;

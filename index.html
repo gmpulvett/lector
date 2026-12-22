@@ -5,87 +5,55 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script>
 // Solo Android. En algunos navegadores (Samsung Internet), al pedir toda la pantalla (viewport-fit=cover) la página
-// se mete debajo de las barras del teléfono sin decir cuánto ocupan, y taparían el mando de abajo. Sin pedirla,
-// la página queda siempre entre las dos. Aprendido en Ajedrez en vivo (versión 82). En iPhone no cambia nada.
+// se mete debajo de las barras del teléfono sin decir cuánto ocupan, y taparían la barra de abajo. Sin pedirla,
+// la página queda siempre entre las dos. En iPhone y iPad no cambia nada.
 if (/Android|SamsungBrowser/i.test(navigator.userAgent) || (/Linux/i.test(navigator.platform || '') && navigator.maxTouchPoints > 1)) {
   document.querySelector('meta[name="viewport"]').setAttribute('content', 'width=device-width, initial-scale=1');
 }
 </script>
-<title>Lector: prueba de voces</title>
-<meta name="description" content="Prueba de voces en español que funcionan sin internet, para un lector de libros en voz alta.">
+<title>Lector</title>
+<meta name="description" content="Lector de libros en voz alta. Los libros y las voces se guardan en el teléfono y funcionan sin internet.">
 <meta name="theme-color" content="#0f2230">
+<meta name="color-scheme" content="dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Lector">
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="iconos/icono-180.png">
 <link rel="icon" type="image/png" href="iconos/icono-192.png">
-<link rel="stylesheet" href="css/estilos.css?v=1">
+<link rel="stylesheet" href="css/estilos.css">
 </head>
 <body>
 
-<header class="cabecera">
-  <h1>Prueba de voces</h1>
-  <p class="lema">Lector de libros en voz alta. Antes de construirlo, elige la voz.</p>
+<header class="barra">
+  <button type="button" id="b-volver" hidden>Volver</button>
+  <span class="marca" aria-hidden="true">Lector</span>
+  <button type="button" id="b-menu">Menú</button>
 </header>
 
 <main>
-  <section class="lectura">
-    <h2 id="t-lectura">Lectura</h2>
-    <p id="estado" class="estado">Elige una voz de las listas de abajo.</p>
-    <p id="detalle" class="detalle"></p>
-    <div class="pareja">
-      <button type="button" id="b-parte-ant">Parte anterior</button>
-      <button type="button" id="b-parte-sig">Parte siguiente</button>
-    </div>
-    <span class="campo" aria-hidden="true">Velocidad de la voz</span>
-    <select id="velocidad" aria-label="Velocidad de la voz"></select>
-    <button type="button" id="b-detener" class="discreto">Detener la lectura</button>
-  </section>
-
-  <section>
-    <h2 id="t-voces">Voces que se descargan</h2>
-    <p>Se guardan en el teléfono y funcionan sin internet. Toca una voz: si hace falta se descarga, y empieza a leer por la parte en la que estés.</p>
-    <div id="grupos"></div>
-    <button type="button" id="b-todas" class="discreto"></button>
-  </section>
-
-  <section>
-    <h2 id="t-telefono">Voces del teléfono</h2>
-    <p id="nota-telefono">Buscando las voces en español que el teléfono deja usar.</p>
-    <div id="voces-telefono"></div>
-  </section>
-
-  <section>
-    <h2 id="t-comprobar">Qué comprobar</h2>
-    <p>Sin internet: descarga antes la voz, activa el modo avión, cierra la aplicación del todo y ábrela otra vez.</p>
-    <p>Pantalla bloqueada: con una voz leyendo, bloquea el teléfono y escucha un par de minutos.</p>
-    <p>Cascos: prueba pausa y continuar. Pista siguiente y pista anterior cambian de parte.</p>
-    <p>Pausa larga: pausa desde los cascos, espera un minuto con la pantalla bloqueada y pulsa continuar.</p>
-    <p id="guardada" class="detalle"></p>
-  </section>
-
-  <section>
-    <h2 id="t-informe">Informe</h2>
-    <p>Al terminar, envíame el informe. Cuenta cómo ha ido cada voz en este teléfono: velocidad, cortes y botones recibidos. No lleva nada personal.</p>
-    <button type="button" id="b-compartir">Compartir el informe</button>
-    <button type="button" id="b-copiar" class="discreto">Copiar el informe</button>
-    <button type="button" id="b-borrar" class="discreto">Borrar las voces descargadas</button>
-    <p id="version" class="detalle"></p>
-  </section>
+  <h1 id="titulo" tabindex="-1">Biblioteca</h1>
+  <div id="pantalla"><p class="estado">Abriendo la biblioteca.</p></div>
 </main>
 
-<div class="mando">
+<!-- Barra de lectura: aparece en cuanto hay un libro abierto. -->
+<div class="mando" id="mando" hidden>
   <button type="button" id="b-atras">Atrás 15 segundos</button>
-  <button type="button" id="b-pausa" class="principal">Pausa</button>
+  <button type="button" id="b-pausa" class="principal">Reproducir</button>
   <button type="button" id="b-adelante">Adelante 15 segundos</button>
 </div>
 
-<!-- Lo que el lector de pantalla dice solo. No se ve: el mismo texto está a la vista en «estado». -->
+<!-- Lo que el lector de pantalla dice solo. No se ve. -->
 <div id="aviso" class="solo-lector" role="status" aria-live="polite"></div>
 
+<!-- Selector de archivos del teléfono: lo abren los botones «Añadir libro». -->
+<input type="file" id="archivos" class="oculto" multiple tabindex="-1" aria-hidden="true">
+
 <audio id="audio" preload="auto" playsinline></audio>
-<script type="module" src="js/app.js?v=1"></script>
+
+<noscript><p class="estado">Esta aplicación necesita JavaScript. Actívalo en los ajustes del navegador.</p></noscript>
+<script type="module" src="js/app.js"></script>
 </body>
 </html>

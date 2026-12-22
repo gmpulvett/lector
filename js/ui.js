@@ -21,24 +21,63 @@ export function el(etiqueta, atributos, ...hijos) {
   return e;
 }
 
+export const parrafo = (texto, clase = null, id = null) => el('p', { class: clase, id, text: texto });
+export const titulo2 = (texto, id = null) => el('h2', { id, tabindex: '-1', text: texto });
+
 // Botón con texto a la vista. detalle: segunda línea, más pequeña (forma parte del nombre del botón).
+// Entre las dos va un punto que no se ve: así el lector de pantalla hace una pausa entre el nombre y el detalle
+// («El faro de los libros. Aurelia Montenegro…») en vez de decirlo todo seguido.
 export function boton(texto, alPulsar, { clase = '', id = null, detalle = '' } = {}) {
   const b = el('button', { type: 'button', class: clase || null, id });
-  b.append(el('span', { class: 'nombre', text: texto }));
-  if (detalle) b.append(el('span', { class: 'sub', text: ' ' + detalle }));
+  b.append(el('span', { class: 'nombre', text: texto }), el('span', { class: 'pausa' }), el('span', { class: 'sub', text: detalle ? ' ' + detalle : '' }));
+  ponerPausa(b);
   if (alPulsar) b.addEventListener('click', alPulsar);
   return b;
+}
+
+function ponerPausa(b) {
+  const nombre = b.querySelector('.nombre');
+  const pausa = b.querySelector('.pausa');
+  const sub = b.querySelector('.sub');
+  if (!nombre || !pausa || !sub) return;
+  ponerTexto(pausa, sub.textContent.trim() && !/[.!?…:;]$/.test(nombre.textContent.trim()) ? '.' : '');
 }
 
 export function ponerTexto(elemento, texto) {
   if (elemento && elemento.textContent !== texto) elemento.textContent = texto;
 }
 
+// Cambian el nombre o la segunda línea de un botón hecho con boton().
+export function renombrar(b, texto) { if (b) { ponerTexto(b.querySelector('.nombre'), texto); ponerPausa(b); } }
+export function detallar(b, detalle) { if (b) { ponerTexto(b.querySelector('.sub'), detalle ? ' ' + detalle : ''); ponerPausa(b); } }
+
+// Lista desplegable con su nombre. opciones: [[valor, texto]]. alCambiar(valor en texto).
+export function campoLista(nombre, opciones, valor, alCambiar, { id = null } = {}) {
+  const s = el('select', { id, 'aria-label': nombre });
+  for (const [v, t] of opciones) s.append(el('option', { value: String(v), text: t }));
+  s.value = String(valor);
+  s.addEventListener('change', () => alCambiar(s.value));
+  const caja = el('div', { class: 'campo' }, el('span', { class: 'etiqueta', 'aria-hidden': 'true', text: nombre }), s);
+  caja.lista = s;
+  return caja;
+}
+
+// Casilla para escribir, con su nombre a la vista.
+export function campoTexto(nombre, valor, { id, tipo = 'text', tecla = 'done', mayusculas = 'sentences' } = {}) {
+  const i = el('input', { id, type: tipo, autocomplete: 'off', autocapitalize: mayusculas, autocorrect: 'off', spellcheck: 'false', enterkeyhint: tecla });
+  i.value = valor || '';
+  const caja = el('div', { class: 'campo' }, el('label', { class: 'etiqueta', for: id, text: nombre }), i);
+  caja.casilla = i;
+  return caja;
+}
+
 // ---------- Avisos hablados ----------
 
 let turnoDecir = 0;
 let vueltaDecir = 0;
+let relojLimpiar = null;
 let esperaDeSonido = () => null;   // la pone la aplicación: promesa mientras el sonido arranca
+export const ultimosAvisos = [];   // para las pruebas
 
 export function conectarAvisos({ mientrasArranca }) {
   esperaDeSonido = mientrasArranca;
@@ -48,26 +87,35 @@ export function conectarAvisos({ mientrasArranca }) {
 // Cada aviso entra como un párrafo nuevo (así se dice aunque repita el texto anterior) y, en Android,
 // como pronto 200 ms después del toque, porque TalkBack aún está atendiendo la pulsación.
 // Si el sonido está arrancando se espera a que termine: en el iPhone, lo que el lector de pantalla
-// dice durante ese cambio de modo se corta o se pierde.
-export function decir(texto) {
+// dice durante ese cambio de modo se corta o se pierde. Una vez dicho, el aviso se quita, para que
+// no vuelva a aparecer al recorrer la pantalla. espera: milisegundos antes de decirlo.
+export function decir(texto, { espera = 0 } = {}) {
   const zona = $('aviso');
-  if (!zona) return;
+  if (!zona || !texto) return;
   const mio = ++turnoDecir;
+  ultimosAvisos.push(texto);
+  if (ultimosAvisos.length > 80) ultimosAvisos.shift();
   const poner = () => {
     if (mio !== turnoDecir) return;
+    clearTimeout(relojLimpiar);
     if (zona.firstChild) zona.replaceChildren();
     setTimeout(() => {
       if (mio !== turnoDecir) return;
       zona.replaceChildren(el('p', { text: texto + (++vueltaDecir % 2 ? '\u200B' : '') }));
-    }, ES_ANDROID ? 200 : 80);
+      relojLimpiar = setTimeout(() => { if (mio === turnoDecir) zona.replaceChildren(); }, 4000 + texto.length * 90);
+    }, Math.max(ES_ANDROID ? 200 : 80, espera));
   };
-  const espera = esperaDeSonido();
-  if (espera) espera.then(poner); else poner();
+  const arranque = esperaDeSonido();
+  if (arranque) arranque.then(poner); else poner();
 }
+
+// Aviso que acompaña a un cambio de pantalla: se dice un poco después, cuando el lector de pantalla
+// ya ha empezado a leer el sitio al que ha ido, para que no lo pise.
+export const decirLuego = (texto) => decir(texto, { espera: 650 });
 
 // ---------- Foco ----------
 
-const ENFOCABLES = 'button:not([disabled]):not([hidden]), a[href], select:not([disabled]), input:not([disabled]):not([type="hidden"]):not([hidden]), textarea:not([disabled]), [tabindex="0"]';
+const ENFOCABLES = 'button:not([disabled]), a[href], select:not([disabled]), input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), [tabindex="0"]';
 
 export function primerEnfocable(raiz) {
   for (const e of raiz.querySelectorAll(ENFOCABLES)) {
@@ -77,13 +125,23 @@ export function primerEnfocable(raiz) {
   return null;
 }
 
-// Lleva el lector de pantalla a un elemento. Se hace en el siguiente cuadro, cuando la pantalla ya está pintada.
+let ultimoDestino = null;
+export const ultimoEnfocado = () => (ultimoDestino && ultimoDestino.isConnected ? ultimoDestino : null);
+
+// Lleva el lector de pantalla a un elemento. Se hace cuando la pantalla ya está pintada y, si el foco
+// se ha quedado en ninguna parte (el lector de pantalla a veces tarda en enterarse del cambio), se repite una vez.
 export function enfocar(elemento, { desplazar = true } = {}) {
   if (!elemento) return;
-  requestAnimationFrame(() => {
-    if (!elemento.isConnected) return;
+  ultimoDestino = elemento;
+  const poner = () => {
+    if (!elemento.isConnected || ultimoDestino !== elemento) return;
     try { elemento.focus({ preventScroll: !desplazar }); } catch (e) { elemento.focus(); }
-  });
+  };
+  requestAnimationFrame(poner);
+  setTimeout(() => {
+    const a = document.activeElement;
+    if (!a || a === document.body) poner();
+  }, 350);
 }
 
 // ---------- Textos ----------
@@ -91,11 +149,17 @@ export function enfocar(elemento, { desplazar = true } = {}) {
 export function megas(bytes) {
   const m = bytes / 1e6;
   if (m < 0.95) return 'menos de 1 mega';
-  return m < 10 ? `${m.toFixed(1).replace('.', ',')} megas` : `${Math.round(m)} megas`;
+  if (m >= 9.95) return `${Math.round(m)} megas`;
+  const t = m.toFixed(1).replace(/\.0$/, '').replace('.', ',');
+  return t === '1' ? '1 mega' : `${t} megas`;
 }
 
 export function porCiento(fraccion) {
   return `${Math.round(Math.max(0, Math.min(1, fraccion)) * 100)} por ciento`;
+}
+
+export function cuantos(n, uno, varios) {
+  return n === 1 ? `1 ${uno}` : `${n} ${varios}`;
 }
 
 export function haceCuanto(ms) {
@@ -110,4 +174,21 @@ export function haceCuanto(ms) {
   if (dias < 31) return `hace ${dias} días`;
   const meses = Math.round(dias / 30);
   return meses <= 1 ? 'hace un mes' : `hace ${meses} meses`;
+}
+
+// Copia un texto al portapapeles. Devuelve si se pudo.
+export async function copiar(texto) {
+  try { await navigator.clipboard.writeText(texto); return true; } catch (e) { /* se intenta de otra forma */ }
+  const t = el('textarea', { readonly: true, 'aria-hidden': 'true', tabindex: '-1' });
+  t.value = texto;
+  t.style.position = 'fixed';
+  t.style.opacity = '0';
+  const antes = document.activeElement;
+  document.body.append(t);
+  t.select();
+  let bien = false;
+  try { bien = document.execCommand('copy'); } catch (e) { bien = false; }
+  t.remove();
+  if (antes && antes.focus) { try { antes.focus({ preventScroll: true }); } catch (e) { /* nada */ } }
+  return bien;
 }

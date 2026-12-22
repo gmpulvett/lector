@@ -126,7 +126,8 @@ async function reconocerPagina(pdf, numero, trabajador) {
   const ctx = lienzo.getContext('2d', { willReadFrequently: false });
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, lienzo.width, lienzo.height);
-  await pag.render({ canvasContext: ctx, viewport: vista }).promise;
+  // «print»: así la biblioteca no espera a que la pantalla se repinte, y el trabajo sigue con el teléfono bloqueado.
+  await pag.render({ canvasContext: ctx, viewport: vista, intent: 'print' }).promise;
   const r = await trabajador.recognize(lienzo, {}, { text: false, blocks: true });
   lienzo.width = 0; lienzo.height = 0;
   pag.cleanup();
@@ -193,15 +194,18 @@ export async function leerPdf(bytes, { alProgreso = () => {}, senal = null, guar
     let reconocidas = 0;
     const hayQueReconocer = sinTexto.length > 0 && (sinTexto.length / total >= 0.2 || total <= 5);
     if (hayQueReconocer) {
+      // Primero, lo que ya se reconoció en un intento anterior.
       let hechas = 0;
       for (const i of sinTexto) {
-        if (guardadas && guardadas[i]) { paginas[i] = guardadas[i]; hechas++; reconocidas++; continue; }
+        if (guardadas && guardadas[i]) { paginas[i] = guardadas[i]; hechas++; reconocidas++; }
+      }
+      alProgreso({ fase: 'reconocer', hechas, total: sinTexto.length, preparando: true });
+      for (const i of sinTexto) {
+        if (guardadas && guardadas[i]) continue;
         cancelado(senal);
         if (mientras) { await mientras(); cancelado(senal); }
-        if (!trabajador) {
-          alProgreso({ fase: 'reconocer', hechas, total: sinTexto.length, preparando: true });
-          trabajador = await crearReconocedor();
-        }
+        if (!trabajador) trabajador = await crearReconocedor();
+        cancelado(senal);
         paginas[i] = await reconocerPagina(pdf, i, trabajador);
         hechas++; reconocidas++;
         if (alGuardar) await alGuardar(i, paginas[i]);

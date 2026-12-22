@@ -1,4 +1,6 @@
-/* Lector. Tema nocturno: mar de noche, papel claro y la luz de un faro. */
+/* Lector. Tema nocturno: mar de noche, papel claro y la luz de un faro.
+   Disposición: barra fija arriba (Volver y Menú), una columna de botones grandes y, con un libro abierto,
+   barra fija abajo con atrás, reproducir o pausa, y adelante. */
 :root {
   --noche: #0f2230;
   --agua: #17364a;
@@ -7,16 +9,34 @@
   --bruma: #b9cfda;
   --faro: #f4c55a;
   --faro-fuerte: #ffd980;
-  --aviso: #ff9d8a;
+  --aviso: #ffab9b;
   --letra: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --titulo: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
-  --mando-alto: 5.5rem;
+  --mando-alto: 5.5rem;   /* alto real de la barra de abajo: lo mide el programa */
+  --barra-alto: 4rem;     /* alto real de la barra de arriba */
+  --lado-izq: max(1rem, env(safe-area-inset-left, 0px));
+  --lado-der: max(1rem, env(safe-area-inset-right, 0px));
   color-scheme: dark;
 }
 
+/* Tamaño de la letra (Ajustes): todo va en rem, así que crece la pantalla entera. */
+html[data-letra="1"] { font-size: 118%; }
+html[data-letra="2"] { font-size: 140%; }
+html[data-letra="2"] .barra .marca { display: none; }
+
 * { box-sizing: border-box; }
 
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+[hidden] { display: none !important; }
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* Al llevar el foco a un control, que no quede debajo de ninguna de las dos barras. */
+  scroll-padding-top: calc(var(--barra-alto) + 0.4rem);
+  scroll-padding-bottom: 1rem;
+}
+
+html.con-mando { scroll-padding-bottom: calc(var(--mando-alto) + 0.4rem); }
 
 body {
   margin: 0;
@@ -24,43 +44,65 @@ body {
   color: var(--papel);
   font-family: var(--letra);
   font-size: 1.1875rem;
-  line-height: 1.5;
-  padding-bottom: calc(var(--mando-alto) + env(safe-area-inset-bottom, 0px) + 1.5rem);
+  line-height: 1.45;
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 2rem);
+  overflow-wrap: break-word;
 }
 
-.cabecera {
-  padding: calc(env(safe-area-inset-top, 0px) + 1.75rem) 1.25rem 1.5rem;
+body.con-mando { padding-bottom: calc(var(--mando-alto) + 1.5rem); }
+
+/* ---------- Barra de arriba ---------- */
+
+.barra {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.5rem;
+  padding: calc(env(safe-area-inset-top, 0px) + 0.5rem) var(--lado-der) 0.5rem var(--lado-izq);
   background:
-    radial-gradient(120% 140% at 100% 0%, rgba(244, 197, 90, 0.28) 0%, rgba(244, 197, 90, 0.08) 32%, rgba(244, 197, 90, 0) 60%),
+    radial-gradient(90% 220% at 100% 0%, rgba(244, 197, 90, 0.22) 0%, rgba(244, 197, 90, 0.06) 40%, rgba(244, 197, 90, 0) 70%),
     var(--noche);
   border-bottom: 1px solid var(--orilla);
 }
 
-h1, h2, h3 { font-family: var(--titulo); font-weight: 600; line-height: 1.15; margin: 0; }
-h1 { font-size: 2.35rem; letter-spacing: -0.01em; }
-h2 { font-size: 1.6rem; margin-bottom: 0.6rem; }
-h3 { font-size: 1.3rem; margin: 1.6rem 0 0.35rem; color: var(--faro-fuerte); }
+.barra button {
+  width: auto;
+  min-width: min(5.5rem, 28vw);
+  min-height: 3rem;
+  margin: 0;
+  padding: 0.4rem min(1rem, 3vw);
+  font-size: min(1.1875rem, 6vw);
+  white-space: nowrap;
+  overflow-wrap: normal;
+  text-align: center;
+  background: transparent;
+  color: var(--papel);
+  border-color: var(--bruma);
+}
 
-.lema { margin: 0.5rem 0 0; color: var(--bruma); max-width: 34rem; }
+.barra #b-volver { grid-column: 1; justify-self: start; }
+.barra .marca { grid-column: 2; font-family: var(--titulo); font-size: 1.15rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--bruma); }
+.barra #b-menu { grid-column: 3; justify-self: end; border-color: var(--faro); color: var(--faro-fuerte); }
 
-main { max-width: 42rem; margin: 0 auto; padding: 0 1.25rem; }
+/* ---------- Contenido ---------- */
 
-section { padding: 1.75rem 0 0.5rem; }
-section + section { border-top: 1px solid var(--agua); margin-top: 1.5rem; }
+main { max-width: 42rem; margin: 0 auto; padding: 1.25rem var(--lado-der) 0 var(--lado-izq); }
+
+h1, h2 { font-family: var(--titulo); font-weight: 600; line-height: 1.15; margin: 0; }
+h1 { font-size: 2.1rem; letter-spacing: -0.01em; margin-bottom: 1.1rem; text-wrap: balance; }
+h2 { font-size: 1.45rem; margin: 1.6rem 0 0.6rem; color: var(--faro-fuerte); text-wrap: balance; }
+h1:focus, h2:focus, p:focus { outline: none; }
 
 p { margin: 0 0 0.9rem; }
-
-/* Zona de avisos para el lector de pantalla. En Android queda siempre dentro de la pantalla (un punto
-   transparente): TalkBack puede no decir lo que cambia fuera de lo visible. */
-.solo-lector { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.solo-lector p { margin: 0; }
-html.android #aviso { position: fixed; top: 0; left: 0; clip-path: none; opacity: 0.01; pointer-events: none; }
 
 .detalle { color: var(--bruma); font-size: 1.05rem; }
 .detalle:empty { display: none; }
 
 .estado {
-  font-size: 1.3rem;
+  font-size: 1.2rem;
   font-weight: 600;
   padding: 0.85rem 1rem;
   border-left: 0.4rem solid var(--faro);
@@ -68,41 +110,92 @@ html.android #aviso { position: fixed; top: 0; left: 0; clip-path: none; opacity
   border-radius: 0 0.5rem 0.5rem 0;
 }
 
-button, select {
+.aviso {
+  padding: 0.85rem 1rem;
+  border-left: 0.4rem solid var(--aviso);
+  background: var(--agua);
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+
+.dato { margin: 0.9rem 0 0.4rem; font-weight: 600; }
+
+/* Zona de avisos para el lector de pantalla. En Android queda siempre dentro de la pantalla (un punto
+   transparente): TalkBack puede no decir lo que cambia fuera de lo visible. */
+.solo-lector { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.solo-lector p { margin: 0; }
+html.android #aviso { position: fixed; top: 0; left: 0; clip-path: none; opacity: 0.01; pointer-events: none; }
+
+/* El selector de archivos no se ve ni se recorre: lo abren los botones «Añadir libro». */
+.oculto { position: fixed; left: -100rem; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+/* ---------- Botones y campos ---------- */
+
+button, select, input[type="text"], input[type="search"] {
   font: inherit;
-  color: var(--noche);
-  background: var(--papel);
+  width: 100%;
+  min-height: 3.5rem;
+  margin: 0 0 0.75rem;
+  padding: 0.75rem 1rem;
   border: 0.15rem solid var(--papel);
   border-radius: 0.6rem;
-  min-height: 3.5rem;
-  padding: 0.75rem 1rem;
-  width: 100%;
-  margin: 0 0 0.75rem;
-  text-align: left;
-  font-weight: 600;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 
+button, select {
+  color: var(--noche);
+  background: var(--papel);
+  text-align: left;
+  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 select { appearance: auto; }
 
-button:active { transform: translateY(1px); background: var(--faro-fuerte); border-color: var(--faro-fuerte); }
+input[type="text"], input[type="search"] {
+  color: var(--papel);
+  background: var(--agua);
+  border-color: var(--bruma);
+  appearance: none;
+  -webkit-appearance: none;
+}
 
-button:focus-visible, select:focus-visible {
+input::placeholder { color: var(--bruma); }
+
+button:active { transform: translateY(1px); background: var(--faro-fuerte); border-color: var(--faro-fuerte); color: var(--noche); }
+
+button:focus-visible, select:focus-visible, input:focus-visible {
   outline: 0.25rem solid var(--faro);
   outline-offset: 0.2rem;
 }
 
-button.discreto {
-  background: transparent;
-  color: var(--papel);
-  border-color: var(--orilla);
-  font-weight: 500;
-}
+button { position: relative; }
+button .nombre { display: block; }
+/* Punto que separa el nombre del botón de su segunda línea: no se ve, pero hace que el lector de pantalla haga la pausa. */
+button .pausa { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+button .sub { display: block; font-weight: 400; font-size: 1rem; line-height: 1.35; }
+button .sub:empty { display: none; }
+button b { color: var(--faro-fuerte); font-weight: 700; }
 
-/* Voces: lo que cambia (descargando, leyendo) se ve además de decirse en el texto. */
-button.voz { background: var(--agua); color: var(--papel); border-color: var(--orilla); }
-button.voz .sub { display: block; font-weight: 400; font-size: 1rem; color: var(--bruma); }
+/* Lo más importante de cada pantalla. */
+button.principal { background: var(--faro); border-color: var(--faro); color: var(--noche); font-size: 1.25rem; }
+
+/* Filas: llevan a otra pantalla o son un elemento de una lista (libros, capítulos, voces, resultados). */
+button.fila { background: var(--agua); color: var(--papel); border-color: var(--orilla); }
+button.fila .sub { color: var(--bruma); }
+button.fila.aqui { border-color: var(--faro); border-left-width: 0.5rem; }
+
+button.discreto { background: transparent; color: var(--papel); border-color: var(--orilla); font-weight: 500; }
+button.discreto .sub { color: var(--bruma); }
+
+button.peligro { background: transparent; color: var(--aviso); border-color: var(--aviso); }
+
+/* Algo que falta por hacer antes de poder leer (elegir la voz). */
+button.falta { background: transparent; color: var(--faro-fuerte); border-color: var(--faro); border-style: dashed; }
+button.falta .sub { color: var(--papel); }
+
+/* Voces: el estado se dice en el texto y además se ve. */
 button.voz[data-estado="lista"] { border-color: var(--bruma); }
 button.voz[data-estado="descargando"] {
   border-style: dashed;
@@ -110,41 +203,74 @@ button.voz[data-estado="descargando"] {
   /* El avance de la descarga se pinta de izquierda a derecha, sin tocar el texto del botón. */
   background: linear-gradient(to right, var(--orilla) 0, var(--orilla) var(--avance, 0%), var(--agua) var(--avance, 0%), var(--agua) 100%);
 }
-button.voz[data-estado="leyendo"] { background: var(--faro); color: var(--noche); border-color: var(--faro-fuerte); }
-button.voz[data-estado="leyendo"] .sub { color: var(--noche); }
+button.voz[data-estado="elegida"] { background: var(--faro); color: var(--noche); border-color: var(--faro-fuerte); }
+button.voz[data-estado="elegida"] .sub { color: var(--noche); }
 
-.pareja { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.lista { display: flex; flex-direction: column; }
 
-.campo { display: block; font-weight: 600; margin: 0.4rem 0 0.35rem; }
+/* Dos botones lado a lado; si no caben (pantalla estrecha o letra muy grande), uno debajo del otro. */
+.pareja { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); column-gap: 0.75rem; }
+.pareja button { text-align: center; min-width: 0; }
 
+.campo { margin: 0.4rem 0 0; }
+.etiqueta { display: block; font-weight: 600; margin: 0 0 0.35rem; }
+
+form { margin: 0; }
+
+/* Avance de un trabajo largo (añadir un libro grande o escaneado). */
+.avance { height: 0.6rem; margin: 0 0 1rem; border-radius: 0.3rem; background: var(--agua); border: 1px solid var(--orilla); overflow: hidden; }
+.avance > div { height: 100%; width: 0; background: var(--faro); }
+
+/* ---------- Barra de lectura, abajo ---------- */
 
 .mando {
   position: fixed;
   left: 0; right: 0; bottom: 0;
+  z-index: 6;
   display: grid;
-  grid-template-columns: 1fr 1.15fr 1fr;
-  gap: 0.6rem;
-  padding: 0.75rem 0.75rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: min(0.6rem, 2.5vw);
+  padding: 0.75rem max(min(0.75rem, 3vw), env(safe-area-inset-right, 0px)) calc(0.75rem + env(safe-area-inset-bottom, 0px)) max(min(0.75rem, 3vw), env(safe-area-inset-left, 0px));
   background: rgba(15, 34, 48, 0.97);
   border-top: 0.15rem solid var(--faro);
 }
 
 .mando button {
   margin: 0;
-  min-height: calc(var(--mando-alto) - 1.5rem);
+  min-height: 4rem;
   text-align: center;
-  font-size: 1.05rem;
+  /* El tamaño se ajusta al ancho de la pantalla: los tres botones caben siempre, también con la letra muy grande. */
+  font-size: min(1.05rem, 4.4vw);
   line-height: 1.2;
-  padding: 0.5rem 0.4rem;
+  padding: 0.5rem min(0.25rem, 1vw);
+  overflow-wrap: anywhere;
 }
 
-.mando .principal { background: var(--faro); border-color: var(--faro); font-size: 1.25rem; }
+.mando .principal { font-size: min(1.25rem, 5vw); }
 
 @media (min-width: 40rem) {
   body { font-size: 1.25rem; }
   .mando { padding-left: calc((100vw - 40rem) / 2); padding-right: calc((100vw - 40rem) / 2); }
+  .barra { padding-left: max(var(--lado-izq), calc((100vw - 42rem) / 2 + 1rem)); padding-right: max(var(--lado-der), calc((100vw - 42rem) / 2 + 1rem)); }
+}
+
+/* Pantallas estrechas: el nombre de la aplicación, que es un adorno, deja sitio a los botones. */
+@media (max-width: 21rem) {
+  .barra .marca { display: none; }
+}
+
+/* Teléfono tumbado: la barra de arriba deja de estar fija, para no comerse la pantalla. */
+@media (max-height: 30rem) {
+  .barra { position: static; }
+  html { scroll-padding-top: 0.5rem; }
+  .mando button { min-height: 3.25rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   button:active { transform: none; }
+}
+
+@media (forced-colors: active) {
+  button, select, input { border: 2px solid ButtonText; }
+  button.principal, button.voz[data-estado="elegida"] { border-width: 4px; }
 }

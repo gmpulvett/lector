@@ -1,24 +1,41 @@
 // Servicio sin conexión del Lector.
-// Guarda la aplicación (no las voces) en la base de datos del teléfono para poder abrirla en modo avión.
+// Guarda la aplicación (no las voces ni los libros) en la base de datos del teléfono para abrirla en modo avión.
 // No usa la caché del navegador a propósito: otra aplicación del mismo sitio podría vaciarla.
+//
+// Cómo se actualiza: cada versión se descarga entera antes de usarse. Mientras tanto sigue sirviéndose la anterior,
+// así nunca se mezclan archivos de dos versiones. Los archivos grandes que no cambian de una versión a otra
+// (el motor de voz, el lector de PDF, el reconocedor de texto) llevan su propia marca y no se vuelven a bajar.
 'use strict';
 
-const VERSION = 'lector-1';
+const VERSION = 'lector-2';   // debe coincidir con js/version.js
+const PESADO = 'pesado-1';    // cambia solo cuando cambia alguno de los archivos grandes
 
-// Archivos pequeños: se piden siempre a la red (para tener lo último) y, si no hay red, se usa la copia.
 const NUCLEO = [
   './', 'css/estilos.css', 'manifest.webmanifest',
-  'js/app.js', 'js/catalogo.js', 'js/texto-ejemplo.js', 'js/normalizar.js', 'js/motor.js', 'js/reproductor.js',
-  'js/voz-telefono.js', 'js/descargas.js', 'js/almacen.js', 'js/informe.js', 'js/audio.js',
+  'js/app.js', 'js/version.js', 'js/ui.js', 'js/navegacion.js', 'js/mando.js', 'js/plataforma.js', 'js/servicio.js',
+  'js/ajustes.js', 'js/informe.js', 'js/lector.js', 'js/libros.js', 'js/voces.js', 'js/catalogo.js', 'js/cuento.js', 'js/texto-ejemplo.js',
+  'js/reproductor.js', 'js/motor.js', 'js/audio.js', 'js/normalizar.js', 'js/descargas.js', 'js/almacen.js',
+  'js/importador.js', 'js/importar.js',
+  'js/formatos/comun.js', 'js/formatos/texto.js', 'js/formatos/rtf.js', 'js/formatos/html.js', 'js/formatos/epub.js',
+  'js/formatos/oficina.js', 'js/formatos/pdf-texto.js', 'js/formatos/pdf.js',
+  'js/pantallas/biblioteca.js', 'js/pantallas/lectura.js', 'js/pantallas/voces.js', 'js/pantallas/ajustes.js',
+  'lib/fflate/fflate.js',
   'voces/modelos.json', 'iconos/icono-180.png', 'iconos/icono-192.png', 'iconos/icono-512.png',
 ];
 
-// Archivos grandes que no cambian dentro de una versión: se sirve primero la copia.
 const PESADOS = [
   'motor/trabajador-voz.js', 'motor/sherpa-onnx-wasm-main-tts.js', 'motor/sherpa-onnx-tts.js', 'motor/sherpa-onnx-wasm-main-tts.wasm',
   'fonetizador/trabajador-fonemas.js', 'fonetizador/piper-phonemize-wasm-main.js', 'fonetizador/piper-phonemize.js',
   'fonetizador/piper-phonemize-wasm-main.wasm', 'fonetizador/espeak-es.bin',
+  'lib/pdfjs/pdf.min.js', 'lib/pdfjs/pdf.worker.min.js',
+  'lib/tesseract/tesseract.esm.min.js', 'lib/tesseract/worker.min.js', 'lib/tesseract/tesseract-core-simd-lstm.wasm.js', 'lib/tesseract/spa.traineddata.gz',
 ];
+
+// Se guardan la primera vez que hacen falta (tablas de letras de algunos PDF): son muchas y casi nunca se usan.
+const AL_USAR = /^lib\/pdfjs\/cmaps\/[\w.-]+$/;
+
+// Los archivos grandes de la primera versión publicada son los mismos: se aprovechan en vez de bajarlos otra vez.
+const HEREDADOS = { marca: 'lector-1', rutas: PESADOS.filter((r) => r.startsWith('motor/') || r.startsWith('fonetizador/')) };
 
 const ALCANCE = new URL(self.registration.scope).pathname;
 let base = null;
@@ -71,38 +88,43 @@ async function borrar(clave) {
     tx.objectStore('archivos').delete(clave);
     tx.oncomplete = () => ok();
     tx.onerror = () => ok();
+    tx.onabort = () => ok();
   });
 }
 
-const claveDe = (ruta) => (PESADOS.includes(ruta) ? VERSION + '|' : 'n|') + ruta;
+const esPesado = (ruta) => PESADOS.includes(ruta) || AL_USAR.test(ruta);
+const marcaDe = (ruta) => (esPesado(ruta) ? PESADO : VERSION);
+const claveDe = (ruta) => marcaDe(ruta) + '|' + ruta;
+const direccion = (ruta) => new URL(ruta, self.registration.scope).href;
 
-async function guardar(ruta, respuesta) {
-  const cuerpo = await respuesta.arrayBuffer();
-  await escribir(claveDe(ruta), { cuerpo, tipo: respuesta.headers.get('Content-Type') || 'application/octet-stream' });
+// Baja un archivo saltándose cualquier copia vieja que guarden el navegador o el servidor.
+async function bajar(ruta) {
+  const r = await fetch(direccion(ruta) + '?v=' + encodeURIComponent(marcaDe(ruta)), { cache: 'no-cache' });
+  if (!r.ok) throw new Error('No se pudo guardar ' + ruta + ' (' + r.status + ')');
+  const cuerpo = await r.arrayBuffer();
+  await escribir(claveDe(ruta), { cuerpo, tipo: r.headers.get('Content-Type') || 'application/octet-stream' });
 }
 
 function aRespuesta(g) {
   return new Response(g.cuerpo, { status: 200, headers: { 'Content-Type': g.tipo, 'Content-Length': String(g.cuerpo.byteLength) } });
 }
 
-function conPlazo(promesa, ms) {
-  return new Promise((ok, mal) => {
-    const t = setTimeout(() => mal(new Error('plazo')), ms);
-    promesa.then((v) => { clearTimeout(t); ok(v); }, (e) => { clearTimeout(t); mal(e); });
-  });
-}
-
-const direccion = (ruta) => new URL(ruta, self.registration.scope).href;
-
 self.addEventListener('install', (ev) => {
   ev.waitUntil((async () => {
     const ya = new Set(await claves());
-    for (const ruta of [...NUCLEO, ...PESADOS]) {
-      if (PESADOS.includes(ruta) && ya.has(claveDe(ruta))) continue;
-      const r = await fetch(direccion(ruta), { cache: 'no-cache' });
-      if (!r.ok) throw new Error('No se pudo guardar ' + ruta + ' (' + r.status + ')');
-      await guardar(ruta, r);
+    for (const ruta of PESADOS) {
+      if (ya.has(claveDe(ruta))) continue;
+      const vieja = HEREDADOS.marca + '|' + ruta;
+      if (HEREDADOS.rutas.includes(ruta) && ya.has(vieja)) {
+        const g = await leer(vieja).catch(() => null);
+        if (g && g.cuerpo) { await escribir(claveDe(ruta), g); continue; }
+      }
+      await bajar(ruta);
     }
+    // El núcleo se baja siempre entero: si falla un archivo, la instalación falla y sigue valiendo la versión anterior.
+    const cola = NUCLEO.slice();
+    const tanda = async () => { while (cola.length) await bajar(cola.shift()); };
+    await Promise.all([tanda(), tanda(), tanda(), tanda(), tanda(), tanda()]);
     await self.skipWaiting();
   })());
 });
@@ -110,28 +132,24 @@ self.addEventListener('install', (ev) => {
 self.addEventListener('activate', (ev) => {
   ev.waitUntil((async () => {
     for (const c of await claves()) {
-      const viejo = !c.startsWith('n|') && !c.startsWith(VERSION + '|');
-      const sobra = c.startsWith('n|') && !NUCLEO.includes(c.slice(2));
-      if (viejo || sobra) await borrar(c);
+      if (!c.startsWith(VERSION + '|') && !c.startsWith(PESADO + '|')) await borrar(c);
     }
     await self.clients.claim();
   })());
 });
 
 async function responder(peticion, ruta) {
-  const pesado = PESADOS.includes(ruta);
-  if (pesado) {
-    const g = await leer(claveDe(ruta)).catch(() => null);
-    if (g) return aRespuesta(g);
-  }
+  const g = await leer(claveDe(ruta)).catch(() => null);
+  if (g) return aRespuesta(g);
+  // No debería faltar nada del núcleo; lo que se guarda al usarlo sí llega aquí la primera vez.
   try {
-    const r = await conPlazo(fetch(peticion.url, { cache: 'no-cache' }), pesado ? 120000 : 5000);
-    if (!r.ok) throw new Error('respuesta ' + r.status);
-    guardar(ruta, r.clone()).catch(() => {});
+    const r = await fetch(peticion.url, { cache: 'no-cache' });
+    if (r.ok) {
+      const copia = r.clone();
+      copia.arrayBuffer().then((cuerpo) => escribir(claveDe(ruta), { cuerpo, tipo: copia.headers.get('Content-Type') || 'application/octet-stream' })).catch(() => {});
+    }
     return r;
   } catch (e) {
-    const g = await leer(claveDe(ruta)).catch(() => null);
-    if (g) return aRespuesta(g);
     return new Response('Sin conexión y sin copia guardada de ' + ruta, { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
   }
 }
@@ -143,7 +161,7 @@ self.addEventListener('fetch', (ev) => {
   if (url.origin !== self.location.origin || !url.pathname.startsWith(ALCANCE)) return;
   let ruta = url.pathname.slice(ALCANCE.length);
   if (ruta === '' || ruta === 'index.html') ruta = './';
-  if (!NUCLEO.includes(ruta) && !PESADOS.includes(ruta)) return; // voces y demás: directo a la red
+  if (!NUCLEO.includes(ruta) && !esPesado(ruta)) return; // voces y demás: directo a la red
   ev.respondWith(responder(peticion, ruta));
 });
 

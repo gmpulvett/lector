@@ -12,6 +12,7 @@ export function desdeElIcono() {
 }
 
 let sesionPuesta = false;
+export const sesionYaPuesta = () => sesionPuesta;
 
 // Le dice al sistema que esto es un reproductor (suena con el teléfono en silencio y con la pantalla bloqueada).
 // Se fija una sola vez y justo antes del primer sonido, dentro del toque: hacerlo antes, o repetirlo,
@@ -23,3 +24,8 @@ export function sesionDeAudio() {
   try { navigator.audioSession.type = 'playback'; } catch (e) { /* nada */ }
   anotar('sistema', 'sesión de audio: ' + navigator.audioSession.type);
 }
+
+// Android: el navegador avisa cuando la aplicación se puede instalar; se guarda el aviso para ofrecerlo en la ayuda.
+export const instalacion = { evento: null };
+window.addEventListener('beforeinstallprompt', (ev) => { ev.preventDefault(); instalacion.evento = ev; });
+window.addEventListener('appinstalled', () => { instalacion.evento = null; anotar('sistema', 'aplicación instalada'); });
