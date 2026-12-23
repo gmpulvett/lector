@@ -5,12 +5,12 @@ export const GRUPOS = [
   {
     id: 'supertonic',
     titulo: 'Supertonic 3',
-    nota: 'Diez voces en una sola descarga de 145 megas. Es el modelo más nuevo y natural. Exige más al teléfono y alguna vez pronuncia mal una palabra.',
+    nota: 'Diez voces en una sola descarga. Son las más naturales; alguna vez pronuncian mal una palabra.',
   },
   {
     id: 'piper',
     titulo: 'Piper',
-    nota: 'Siete voces; cada una se descarga aparte, entre 63 y 114 megas. Suenan algo más artificiales, pero son ligeras y pronuncian siempre igual.',
+    nota: 'Siete voces; cada una se descarga aparte. Suenan algo más artificiales, pero son ligeras y pronuncian siempre igual.',
   },
 ];
 

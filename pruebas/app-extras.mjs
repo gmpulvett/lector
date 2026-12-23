@@ -14,31 +14,37 @@ await t.hasta(() => !!window.__lector.voces.modelos);
 await L(() => window.__lector.ir('/voces'));
 await t.hastaRuta('/voces');
 await t.contexto.setOffline(true);
-await t.tocar('#voz-pi-davefx');
+await t.tocar('#v-descargar-piper-davefx');
 bien(await t.hasta(() => window.__lector.ultimosAvisos.some((a) => /No se ha podido descargar: no hay conexión/.test(a)), null, 15000), 'sin conexión, la descarga de una voz lo explica');
 bien(!(await t.estado()).suena, 'y no deja sonando nada');
 await t.contexto.setOffline(false);
 // Se frena la red para que dé tiempo a cancelar.
 await p.route('**/voces/piper-davefx/**', async (ruta) => { await espera(400); ruta.continue(); });
-await t.tocar('#voz-pi-davefx');
+await t.tocar('#v-descargar-piper-davefx');
 bien(await t.hasta(() => window.__lector.voces.enDescarga.size === 1, null, 5000), 'con conexión, empieza a descargar');
-bien(await t.visible('#v-cancelar') && /Descargando Piper Davefx/.test(await t.texto('#v-descarga')), 'la pantalla dice qué se descarga y ofrece cancelar');
+bien(/^Cancelar la descarga de Dave/.test(await t.texto('#v-descargar-piper-davefx')) && /Descargando Dave: \d+ por ciento/.test(await t.texto('#v-descarga')), 'la pantalla dice qué se descarga y el mismo botón sirve para cancelar');
 bien((await L(() => document.getElementById('voz-pi-davefx').dataset.estado)) === 'descargando', 'el botón de la voz lo indica');
+await t.tocar('#voz-pi-davefx');
+bien(await t.hasta(() => window.__lector.muestraSonando() === 'pi-davefx', null, 1500), 'mientras se descarga, la voz se puede oír');
 await espera(900);
-await t.tocar('#v-cancelar');
+await t.tocar('#v-descargar-piper-davefx');
 bien(await t.hasta(() => window.__lector.voces.enDescarga.size === 0, null, 8000), 'Cancelar la descarga la para');
 await espera(600);
 bien(/Descarga cancelada/.test(await t.ultimoAviso()) && !(await L(() => window.__lector.voces.completos.has('piper-davefx'))), 'y lo dice');
+await t.hasta(() => !window.__lector.muestraSonando(), null, 15000);
 bien(!(await t.estado()).suena, 'sin dejar el sonido de fondo encendido');
+bien(/^Descargar Dave/.test(await t.texto('#v-descargar-piper-davefx')), 'el botón vuelve a ser el de descargar');
 await p.unroute('**/voces/piper-davefx/**');
+await t.tocar('#v-descargar-piper-davefx');
+bien(await t.hasta(() => window.__lector.voces.completos.has('piper-davefx'), null, 120000), 'al tocarlo otra vez, termina de descargarse');
+bien(await t.hasta(() => window.__lector.ajustes.voz === 'pi-davefx', null, 5000), 'y queda elegida');
+// Toques seguidos en una voz ya descargada: la muestra vuelve a empezar sin atascarse.
 await t.tocar('#voz-pi-davefx');
-bien(await t.hasta(() => window.__lector.voces.completos.has('piper-davefx'), null, 120000), 'al tocarla otra vez, termina de descargarse');
-bien(await t.hasta(() => !!window.__lector.lector.muestra, null, 20000), 'y dice su muestra');
-bien((await L(() => window.__lector.ajustes.voz)) === 'pi-davefx', 'queda elegida');
-// Con una muestra sonando, se toca otra voz ya descargada: cambia sin atascarse.
+await espera(700);
 await t.tocar('#voz-pi-davefx');
-await espera(1500);
-bien(await t.hasta(() => !window.__lector.lector.muestra, null, 30000), 'tocar la voz otra vez repite la muestra y termina');
+bien(await t.hasta(() => window.__lector.muestraSonando() === 'pi-davefx', null, 1500), 'tocar la voz otra vez repite la muestra');
+bien(await t.hasta(() => !window.__lector.muestraSonando(), null, 30000), 'y termina');
+bien(!(await t.estado()).suena, 'sin dejar nada sonando');
 
 seccion('Biblioteca con muchos libros');
 await L(async () => {

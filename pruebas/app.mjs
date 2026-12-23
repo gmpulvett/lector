@@ -101,15 +101,35 @@ bien(e.foco === 'v-estado', 'el lector de pantalla va al aviso de que falta la v
 bien(/Todavía no has elegido voz/.test(await t.texto('#v-estado')), 'y el aviso lo explica');
 bien(e.mando, 'fuera de la pantalla del libro aparece la barra de lectura');
 
-seccion('Elegir una voz (se descarga)');
+seccion('Oír una voz sin descargarla');
+bien(!(await t.visible('#v-espacio')), 'sin voces descargadas no se ofrece borrar ninguna');
+bien(/^Descargar las diez voces Supertonic/.test(await t.texto('#v-descargar-supertonic3')) && /megas/.test(await t.texto('#v-descargar-supertonic3')), 'Supertonic tiene un solo botón de descarga, con su tamaño');
+bien((await L(() => [...document.querySelectorAll('#pantalla button.descarga')].filter((b) => !b.hidden).length)) === 7, 'hay un botón de descarga por cada descarga posible (7)');
+let t0 = Date.now();
+await t.tocar('#voz-st-m2');
+bien(await t.hasta(() => window.__lector.muestraSonando() === 'st-m2', null, 1500), `una voz sin descargar suena al tocarla (${Date.now() - t0} ms)`);
+bien((await L(() => window.__lector.voces.enDescarga.size)) === 0 && !(await L(() => window.__lector.ajustes.voz)), 'oírla ni descarga nada ni la deja elegida');
+bien(!(await L(() => !!window.__lector.lector.motor.canal)), 'y no hace falta cargar el motor de voz');
 await t.tocar('#voz-pi-claude');
+bien(await t.hasta(() => window.__lector.muestraSonando() === 'pi-claude', null, 1500), 'tocar otra voz cambia de muestra al momento');
+bien(await t.hasta(() => !window.__lector.muestraSonando(), null, 15000), 'la muestra termina sola');
+
+seccion('Descargar una voz');
+await t.tocar('#v-descargar-piper-claude');
 bien(await t.hasta(() => window.__lector.voces.enDescarga.size > 0 || window.__lector.voces.completos.has('piper-claude'), null, 5000), 'empieza la descarga');
 bien(await t.hasta(() => window.__lector.voces.completos.has('piper-claude'), null, 120000), 'la voz queda descargada');
-bien(await t.hasta(() => !!window.__lector.lector.muestra && window.__lector.lector.reproductor.modo === 'leyendo', null, 30000), 'al terminar dice una frase de muestra');
-bien(/Voz elegida: Claude, mujer, México/.test(await t.texto('#v-estado')), 'queda elegida');
+bien(await t.hasta(() => /Voz elegida: Claude, mujer, México/.test(document.getElementById('v-estado').textContent), null, 5000), 'queda elegida');
+bien(await t.hasta(() => window.__lector.ultimosAvisos.some((a) => /Descarga terminada\. Voz elegida: Claude/.test(a)), null, 5000), 'y lo dice');
 bien((await L(() => document.getElementById('voz-pi-claude').dataset.estado)) === 'elegida', 'el botón de la voz lo indica');
-bien(/Borrar la voz Claude/.test(await t.texto('#v-espacio')), 'aparece la opción de borrarla, con lo que ocupa');
-await t.hasta(() => !window.__lector.lector.muestra, null, 30000);
+bien(!(await t.visible('#v-descargar-piper-claude')), 'su botón de descarga desaparece');
+bien(await t.hasta(() => document.activeElement && document.activeElement.id === 'voz-pi-claude', null, 3000), 'y el lector de pantalla pasa a la voz');
+bien(await t.visible('#v-espacio') && /Borrar voces descargadas/.test(await t.texto('#v-espacio')) && /Ocupan \d+ megas/.test(await t.texto('#v-espacio')), 'borrar voces queda en un solo botón al final, con lo que ocupan');
+bien((await L(() => document.querySelectorAll('#pantalla button.peligro, #pantalla [id^="v-borrar-"]').length)) === 0, 'en la pantalla de voces no hay botones de borrar cada voz');
+t0 = Date.now();
+await t.tocar('#voz-pi-claude');
+bien(await t.hasta(() => window.__lector.muestraSonando() === 'pi-claude', null, 1500), `una voz descargada suena al tocarla (${Date.now() - t0} ms)`);
+await t.hasta(() => !window.__lector.muestraSonando(), null, 15000);
+bien(!(await t.estado()).suena, 'al acabar no queda nada sonando');
 bien((await t.estado()).suena === false, 'al acabar la muestra se suelta el sonido');
 await t.captura('06-voces', true);
 
@@ -631,11 +651,16 @@ await t.hastaRuta('/menu');
 await t.tocar('#menu-voces');
 await t.hastaRuta('/voces');
 bien((await t.estado()).foco === 'voz-pi-claude', 'en Voces el lector de pantalla va a la voz elegida');
+await t.tocar('#v-espacio');
+bien(await t.hastaRuta('/voces/espacio'), '«Borrar voces descargadas» abre la lista de voces descargadas');
+bien(/ocupan \d+ megas/.test(await t.texto('#ve-estado')) && /Es la que tienes elegida/.test(await t.texto('#v-borrar-piper-claude')), 'que dice lo que ocupan y cuál es la elegida');
 await t.tocar('#v-borrar-piper-claude');
 bien(await t.hastaRuta('/voces/borrar/piper-claude'), 'borrar una voz pide confirmación');
 bien(/Es la voz que tienes elegida/.test(await t.texto('#vb-pregunta')), 'y avisa de que es la elegida');
 await t.tocar('#vb-si');
-bien(await t.hastaRuta('/voces'), 'tras borrar vuelve a Voces');
+bien(await t.hastaRuta('/voces/espacio') && /No hay ninguna voz descargada/.test(await t.texto('#ve-estado')), 'tras borrar vuelve a la lista, ya vacía');
+await t.tocar('#ve-volver');
+bien(await t.hastaRuta('/voces'), 'y de ahí a Voces');
 bien(/no está descargada/.test(await t.texto('#v-estado')), 'que dice que la voz elegida ya no está descargada');
 bien(!(await L(() => window.__lector.voces.completos.has('piper-claude'))), 'la voz está borrada');
 

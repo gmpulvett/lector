@@ -65,6 +65,11 @@ recorrer('js');
 const huerfanos = delPrograma.filter((r) => !vistos.has(r));
 bien(huerfanos.length === 0, huerfanos.length ? `módulos que no usa nadie: ${huerfanos.join(', ')}` : 'no hay módulos sin usar');
 
+// Cada voz del catálogo tiene su muestra grabada, y está guardada para oírla sin conexión.
+const idsDeVoces = [...readFileSync(RAIZ + 'js/catalogo.js', 'utf8').matchAll(/\{ id: '([^']+)', grupo:/g)].map((m) => m[1]);
+const sinMuestra = idsDeVoces.filter((id) => !existsSync(RAIZ + `muestras/${id}.mp3`) || !PESADOS.includes(`muestras/${id}.mp3`));
+bien(idsDeVoces.length >= 17 && sinMuestra.length === 0, sinMuestra.length ? `voces sin muestra grabada o sin guardar: ${sinMuestra.join(', ')}` : `las ${idsDeVoces.length} voces tienen su muestra grabada y guardada`);
+
 const vSw = (/const VERSION = 'lector-(\d+)'/.exec(sw) || [])[1];
 const vApp = (/VERSION = (\d+)/.exec(readFileSync(RAIZ + 'js/version.js', 'utf8')) || [])[1];
 bien(vSw && vSw === vApp, `la versión del servicio (${vSw}) es la de la aplicación (${vApp})`);

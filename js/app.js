@@ -12,7 +12,8 @@ import { etiquetaDePausa, pulsarReproducir, saltarSegundos } from './mando.js';
 import { VERSION } from './version.js';
 import { pantallaBiblioteca, pantallaTodos, pantallaTerminados, pantallaAnadir, pantallaDescartar, prepararArchivos } from './pantallas/biblioteca.js';
 import { pantallaLectura, pantallaCapitulos, pantallaMarcadores, pantallaBuscar, pantallaOpciones, pantallaRenombrar, pantallaEliminar } from './pantallas/lectura.js';
-import { pantallaVoces, pantallaBorrarVoz } from './pantallas/voces.js';
+import { pantallaVoces, pantallaEspacioVoces, pantallaBorrarVoz } from './pantallas/voces.js';
+import { prepararMuestras, muestraSonando } from './muestras.js';
 import { pantallaMenu, pantallaAjustes, pantallaPronunciacion, pantallaAyuda, aplicarLetra, construirInforme } from './pantallas/ajustes.js';
 
 const RUTAS = [
@@ -23,6 +24,7 @@ const RUTAS = [
   [/^\/anadir\/descartar\/([^/]+)$/, pantallaDescartar],
   [/^\/menu$/, pantallaMenu],
   [/^\/voces$/, pantallaVoces],
+  [/^\/voces\/espacio$/, pantallaEspacioVoces],
   [/^\/voces\/borrar\/([^/]+)$/, pantallaBorrarVoz],
   [/^\/ajustes$/, pantallaAjustes],
   [/^\/pronunciacion$/, pantallaPronunciacion],
@@ -251,9 +253,11 @@ function arrancar() {
   cargarVoces().catch((e) => anotar('error', 'no se pudo leer la lista de voces: ' + ((e && e.message) || e)));
   cargarTrabajos();
   iniciar();
+  // Las muestras de las voces se traen con calma, para que en Voces suenen al instante.
+  setTimeout(() => prepararMuestras(), 3000);
 }
 
 // Para las pruebas automáticas.
-window.__lector = { lector, ajustes, voces, importador, ir, construirInforme, ultimosAvisos, navegacion: paraPruebas, VERSION };
+window.__lector = { lector, ajustes, voces, muestraSonando, importador, ir, construirInforme, ultimosAvisos, navegacion: paraPruebas, VERSION };
 
 arrancar();

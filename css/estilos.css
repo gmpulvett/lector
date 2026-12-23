@@ -207,6 +207,15 @@ button.voz[data-estado="descargando"] {
 }
 button.voz[data-estado="elegida"] { background: var(--faro); color: var(--noche); border-color: var(--faro-fuerte); }
 button.voz[data-estado="elegida"] .sub { color: var(--noche); }
+button.voz[data-estado="falta"] { border-style: dashed; }
+/* Descargar una voz: va pegado a sus voces, más pequeño que ellas. */
+button.descarga { background: transparent; color: var(--faro-fuerte); border-color: var(--faro); font-size: 1rem; padding-top: 0.55rem; padding-bottom: 0.55rem; }
+button.descarga .sub { color: var(--papel); font-size: 0.95rem; }
+button.descarga[data-estado="descargando"] {
+  border-style: dashed;
+  background: linear-gradient(to right, var(--orilla) 0, var(--orilla) var(--avance, 0%), transparent var(--avance, 0%), transparent 100%);
+}
+button.menor { font-size: 1rem; padding-top: 0.55rem; padding-bottom: 0.55rem; margin-top: 1.5rem; }
 
 .lista { display: flex; flex-direction: column; }
 

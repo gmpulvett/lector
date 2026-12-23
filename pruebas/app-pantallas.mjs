@@ -98,7 +98,7 @@ for (const aparato of aparatos) {
   // Un segundo libro, terminado, para que esa lista tenga algo.
   await p.evaluate(async () => { const L = await import('./js/libros.js'); const c = await import('./js/cuento.js'); const f = await L.crearLibro(L.nuevoId(), c.cuentoDeEjemplo(), null); await L.cambiarLibro(f.id, { terminado: Date.now(), titulo: 'Un libro de título bastante largo para ver cómo se reparte en varias líneas' }); });
 
-  const rutas = ['/', '/todos', '/terminados', '/anadir', '/menu', '/voces', '/voces/borrar/piper-claude', '/ajustes', '/pronunciacion', '/ayuda',
+  const rutas = ['/', '/todos', '/terminados', '/anadir', '/menu', '/voces', '/voces/espacio', '/voces/borrar/piper-claude', '/ajustes', '/pronunciacion', '/ayuda',
     `/libro/${id}`, `/libro/${id}/capitulos`, `/libro/${id}/marcadores`, `/libro/${id}/buscar`, `/libro/${id}/opciones`, `/libro/${id}/renombrar`, `/libro/${id}/eliminar`];
   for (const letra of [0, 2]) {
     seccion(`${aparato}, letra ${letra === 0 ? 'normal' : 'muy grande'}`);

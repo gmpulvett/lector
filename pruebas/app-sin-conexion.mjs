@@ -179,7 +179,12 @@ try {
   await t.tocar('#l-pausa');
   bien(await t.hastaRuta('/voces'), 'sin conexión: como aún no hay voz elegida en la aplicación nueva, la pide');
   await t.tocar('#voz-pi-claude');
-  bien(await t.hasta(() => !!window.__lector.lector.muestra && window.__lector.lector.reproductor.modo === 'leyendo', null, 40000), 'y la voz que ya estaba descargada suena sin conexión, con el motor heredado');
+  bien(await t.hasta(() => window.__lector.muestraSonando() === 'pi-claude', null, 3000), 'sin conexión, la muestra de la voz suena (está guardada con la aplicación)');
+  await t.hasta(() => !window.__lector.muestraSonando(), null, 15000);
+  await p.evaluate(() => history.back());
+  await t.hasta(() => /^#\/libro\//.test(location.hash) && !!document.getElementById('l-pausa'));
+  await t.tocar('#l-pausa');
+  bien(await t.hasta(() => window.__lector.lector.suena() && window.__lector.lector.reproductor.modo === 'leyendo', null, 40000), 'y la voz que ya estaba descargada lee sin conexión, con el motor heredado');
   bien(t.errores.length === 0, t.errores.length ? 'errores:\n      ' + t.errores.join('\n      ') : 'ningún error en la consola');
   await t.cerrar();
 } finally {

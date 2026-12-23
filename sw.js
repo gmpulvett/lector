@@ -7,14 +7,14 @@
 // (el motor de voz, el lector de PDF, el reconocedor de texto) llevan su propia marca y no se vuelven a bajar.
 'use strict';
 
-const VERSION = 'lector-4';   // debe coincidir con js/version.js
+const VERSION = 'lector-5';   // debe coincidir con js/version.js
 const PESADO = 'pesado-1';    // cambia solo cuando cambia alguno de los archivos grandes
 
 const NUCLEO = [
   './', 'css/estilos.css', 'manifest.webmanifest',
   'js/app.js', 'js/version.js', 'js/ui.js', 'js/navegacion.js', 'js/mando.js', 'js/plataforma.js', 'js/servicio.js',
   'js/ajustes.js', 'js/informe.js', 'js/lector.js', 'js/libros.js', 'js/voces.js', 'js/catalogo.js', 'js/cuento.js', 'js/texto-ejemplo.js',
-  'js/reproductor.js', 'js/motor.js', 'js/audio.js', 'js/normalizar.js', 'js/descargas.js', 'js/almacen.js',
+  'js/reproductor.js', 'js/motor.js', 'js/audio.js', 'js/muestras.js', 'js/normalizar.js', 'js/descargas.js', 'js/almacen.js',
   'js/importador.js', 'js/importar.js',
   'js/formatos/comun.js', 'js/formatos/texto.js', 'js/formatos/rtf.js', 'js/formatos/html.js', 'js/formatos/epub.js',
   'js/formatos/oficina.js', 'js/formatos/pdf-texto.js', 'js/formatos/pdf.js',
@@ -29,6 +29,9 @@ const PESADOS = [
   'fonetizador/piper-phonemize-wasm-main.wasm', 'fonetizador/espeak-es.bin',
   'lib/pdfjs/pdf.min.js', 'lib/pdfjs/pdf.worker.min.js',
   'lib/tesseract/tesseract.esm.min.js', 'lib/tesseract/worker.min.js', 'lib/tesseract/tesseract-core-simd-lstm.wasm.js', 'lib/tesseract/spa.traineddata.gz',
+  // Muestras grabadas de las voces: suenan al instante en la pantalla de voces.
+  'muestras/st-f1.mp3', 'muestras/st-f2.mp3', 'muestras/st-f3.mp3', 'muestras/st-f4.mp3', 'muestras/st-f5.mp3', 'muestras/st-m1.mp3', 'muestras/st-m2.mp3', 'muestras/st-m3.mp3', 'muestras/st-m4.mp3',
+  'muestras/st-m5.mp3', 'muestras/pi-claude.mp3', 'muestras/pi-sharvard-m.mp3', 'muestras/pi-sharvard-h.mp3', 'muestras/pi-miro.mp3', 'muestras/pi-davefx.mp3', 'muestras/pi-ald.mp3', 'muestras/pi-daniela.mp3',
 ];
 
 // Se guardan la primera vez que hacen falta (tablas de letras de algunos PDF): son muchas y casi nunca se usan.
@@ -140,7 +143,18 @@ self.addEventListener('activate', (ev) => {
 
 async function responder(peticion, ruta) {
   const g = await leer(claveDe(ruta)).catch(() => null);
-  if (g) return aRespuesta(g);
+  if (g) {
+    // Safari pide el sonido por tramos: se le da el tramo pedido.
+    const tramo = /^bytes=(\d*)-(\d*)$/.exec(peticion.headers.get('Range') || '');
+    if (tramo && (tramo[1] || tramo[2])) {
+      const total = g.cuerpo.byteLength;
+      let ini = tramo[1] ? Number(tramo[1]) : Math.max(0, total - Number(tramo[2]));
+      let fin = tramo[1] && tramo[2] ? Math.min(Number(tramo[2]), total - 1) : total - 1;
+      if (ini >= total || ini > fin) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${total}` } });
+      return new Response(g.cuerpo.slice(ini, fin + 1), { status: 206, headers: { 'Content-Type': g.tipo, 'Content-Length': String(fin - ini + 1), 'Content-Range': `bytes ${ini}-${fin}/${total}`, 'Accept-Ranges': 'bytes' } });
+    }
+    return aRespuesta(g);
+  }
   // No debería faltar nada del núcleo; lo que se guarda al usarlo sí llega aquí la primera vez.
   try {
     const r = await fetch(peticion.url, { cache: 'no-cache' });
